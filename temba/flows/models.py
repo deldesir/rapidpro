@@ -13,7 +13,6 @@ from packaging.version import Version
 
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
-from django.contrib.postgres.indexes import OpClass
 from django.db import models, transaction
 from django.db.models import Prefetch, Q, Sum
 from django.db.models.functions import Lower
@@ -34,13 +33,14 @@ from temba.users.models import User
 from temba.utils.export.models import MultiSheetExporter
 from temba.utils.models import (
     CreatedByMixin,
+    DeletedOnMixin,
     JSONAsTextField,
     LegacyIDMixin,
     ModifiedByMixin,
     OrgAsset,
     delete_in_batches,
 )
-from temba.utils.models.counts import BaseScopedCount, BaseSquashableCount
+from temba.utils.models.counts import BaseSquashableCount
 from temba.utils.uuid import uuid4
 
 from . import legacy
@@ -437,21 +437,22 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DependencyMixin):
         at each step and a map of the previous visits
         """
 
-        counts = self.counts.prefix("node:").scope_totals()
-        by_node = {scope[5:]: count for scope, count in counts.items() if count}
-
-        # segments are looked up from the definition, rather than found among flushed tallies, so that ones still only
-        # buffered in Valkey are counted, and the number looked up is bounded by the flow's size, not its history
+        # nodes and segments are looked up from the definition, rather than found among flushed tallies, so that ones
+        # still only buffered in Valkey are counted, and the number looked up is bounded by the flow's size, not its
+        # history
         rev = self.get_current_revision()
         nodes = rev.definition.get(Flow.DEFINITION_NODES, []) if rev else []
-        keys_by_scope = {
+        nodes_by_scope = {FlowTally.node_scope(n["uuid"]): n["uuid"] for n in nodes}
+        segments_by_scope = {
             FlowTally.segment_scope(e["uuid"], e["destination_uuid"]): f"{e['uuid']}:{e['destination_uuid']}"
             for n in nodes
             for e in n.get("exits", [])
             if e.get("destination_uuid")
         }
-        totals = FlowTally.get_totals(self, list(keys_by_scope))
-        by_segment = {keys_by_scope[scope]: count for scope, count in totals.items()}
+        totals = FlowTally.get_totals(self, list(nodes_by_scope) + list(segments_by_scope))
+
+        by_node = {nodes_by_scope[s]: c for s, c in totals.items() if s in nodes_by_scope and c > 0}
+        by_segment = {segments_by_scope[s]: c for s, c in totals.items() if s in segments_by_scope}
 
         return by_node, by_segment
 
@@ -560,12 +561,23 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DependencyMixin):
         self.save(update_fields=("is_archived", "modified_by", "modified_on"))
 
     @classmethod
+    def _run_count_scopes(cls) -> list[str]:
+        return [f"status:{s}" for s, _ in FlowRun.STATUS_CHOICES]
+
+    @classmethod
     def prefetch_run_counts(cls, flows, *, using="default"):
         """
-        Prefetches the counts required by get_run_counts
+        Prefetches the counts required by get_run_counts. The using argument is ignored as tallies must be read from
+        the default database at the same moment as Valkey.
         """
 
-        FlowActivityCount.prefetch_by_scope(flows, prefix="status:", to_attr="_status_counts", using=using)
+        totals = FlowTally.get_totals_by_flow(flows, cls._run_count_scopes())
+        by_flow = defaultdict(dict)
+        for (flow_id, scope), count in totals.items():
+            by_flow[flow_id][scope] = count
+
+        for flow in flows:
+            flow._status_counts = by_flow[flow.id]
 
     def get_run_counts(self) -> dict[str, int]:
         """
@@ -575,7 +587,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DependencyMixin):
         if hasattr(self, "_status_counts"):
             counts = self._status_counts
         else:
-            counts = self.counts.prefix("status:").scope_totals()
+            counts = FlowTally.get_totals(self, self._run_count_scopes())
 
         return defaultdict(int, {scope[7:]: count for scope, count in counts.items()})
 
@@ -679,7 +691,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DependencyMixin):
         Starts this flow (asynchronously via mailroom).
         """
 
-        assert not self.org.is_flagged and not self.org.is_suspended, "flagged and suspended orgs can't start flows"
+        assert not self.org.send_blocker, "orgs with a send blocker can't start flows"
 
         return FlowStart.create(
             self,
@@ -917,7 +929,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DependencyMixin):
             "flow": self.org.flows.filter(is_active=True, uuid__in=identifiers["flow"]),
             "global": self.org.globals.filter(is_active=True, key__in=identifiers["global"]),
             "group": ContactGroup.get_groups(self.org).filter(uuid__in=identifiers["group"]),
-            "label": Label.get_active_for_org(self.org).filter(uuid__in=identifiers["label"]),
+            "label": Label.get_for_org(self.org).filter(uuid__in=identifiers["label"]),
             "llm": self.org.llms.filter(is_active=True, uuid__in=identifiers["llm"]),
             "template": self.org.templates.filter(uuid__in=identifiers["template"]),
             "topic": self.org.topics.filter(is_active=True, uuid__in=identifiers["topic"]),
@@ -1019,7 +1031,6 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DependencyMixin):
         self.topic_dependencies.clear()
         self.user_dependencies.clear()
 
-        self.counts.all().delete()
         self.tallies.all().delete()
 
         # call mailroom to interrupt sessions where contact is currently in this flow
@@ -1043,7 +1054,6 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DependencyMixin):
 
         self.labels.clear()
 
-        delete_in_batches(self.counts.all())
         delete_in_batches(self.result_counts.all())
         delete_in_batches(self.tallies.all(), pk="pk")
 
@@ -1140,7 +1150,7 @@ class FlowRun(models.Model):
     id = models.BigAutoField(primary_key=True)
     uuid = models.UUIDField(unique=True, default=uuid4)
     org = models.ForeignKey(Org, on_delete=models.PROTECT, related_name="runs", db_index=False)
-    flow = models.ForeignKey(Flow, on_delete=models.PROTECT, related_name="runs")
+    flow = models.ForeignKey(Flow, on_delete=models.PROTECT, related_name="runs", db_index=False)
     status = models.CharField(max_length=1, choices=STATUS_CHOICES)
     session_uuid = models.UUIDField()
 
@@ -1358,44 +1368,6 @@ class FlowRevision(LegacyIDMixin, CreatedByMixin):
         }
 
 
-class FlowActivityCount(BaseScopedCount):
-    """
-    Flow-level counts of activity.
-    """
-
-    squash_over = ("flow_id", "scope")
-
-    flow = models.ForeignKey(Flow, on_delete=models.PROTECT, related_name="counts", db_index=False)  # indexed below
-
-    @classmethod
-    def prefetch_by_scope(cls, flows, *, prefix: str, to_attr: str, using: str):
-        counts = (
-            cls.objects.using(using)
-            .filter(flow__in=flows)
-            .prefix(prefix)
-            .values_list("flow_id", "scope")
-            .annotate(total=Sum("count"))
-        )
-        by_flow = defaultdict(dict)
-        for count in counts:
-            by_flow[count[0]][count[1]] = count[2]
-
-        for flow in flows:
-            setattr(flow, to_attr, by_flow[flow.id])
-
-    class Meta:
-        indexes = [
-            models.Index("flow", OpClass("scope", name="varchar_pattern_ops"), name="flowactivitycount_flow_scope"),
-            # for squashing task
-            models.Index(name="flowactivitycount_unsquashed", fields=("flow", "scope"), condition=Q(is_squashed=False)),
-        ]
-        constraints = [
-            models.UniqueConstraint(
-                name="flowactivitycount_squashed", fields=("flow", "scope"), condition=Q(is_squashed=True)
-            )
-        ]
-
-
 class FlowResultCount(BaseSquashableCount):
     """
     Maintains counts for categories across results in a flow.
@@ -1425,7 +1397,7 @@ class FlowResultCount(BaseSquashableCount):
 
 class FlowTally(BaseTally):
     """
-    Flow-level totals, e.g. of segment or result category counts, which unlike org tallies can go down.
+    Flow-level totals, e.g. of segments taken or of runs currently at each node, which unlike org tallies can go down.
     """
 
     owner_field = "flow"
@@ -1447,6 +1419,13 @@ class FlowTally(BaseTally):
         Gets totals by flow id and scope for the given scopes in each of the given flows, omitting those with no total.
         """
         return cls._get_totals([f.id for f in flows], scopes)
+
+    @staticmethod
+    def node_scope(node_uuid: str) -> str:
+        """
+        Gets the scope of the runs at the given node, which is base64url (no padding) of the UUID's raw bytes.
+        """
+        return "node:" + base64.urlsafe_b64encode(UUID(node_uuid).bytes).decode().rstrip("=")
 
     @staticmethod
     def segment_scope(exit_uuid: str, node_uuid: str) -> str:
@@ -1635,14 +1614,11 @@ class ResultsExport(ExportType):
         # get all the contacts referenced in this batch
         contact_uuids = {r["contact"]["uuid"] for r in runs}
         contacts = (
-            Contact.objects.filter(org=export.org, uuid__in=contact_uuids)
-            .select_related("org")
-            .prefetch_related("groups")
-            .using("readonly")
+            Contact.objects.filter(org=export.org, uuid__in=contact_uuids).prefetch_related("groups").using("readonly")
         )
         contacts_by_uuid = {str(c.uuid): c for c in contacts}
 
-        Contact.bulk_urn_cache_initialize(contacts, using="readonly")
+        Contact.bulk_urn_cache_initialize(export.org, contacts, using="readonly")
 
         for run in runs:
             contact = contacts_by_uuid.get(run["contact"]["uuid"])
@@ -1743,7 +1719,7 @@ class FlowStart(LegacyIDMixin, CreatedByMixin, ModifiedByMixin):
     )
 
     uuid = models.UUIDField(unique=True, default=uuid4)
-    org = models.ForeignKey(Org, on_delete=models.PROTECT, related_name="flow_starts")
+    org = models.ForeignKey(Org, on_delete=models.PROTECT, related_name="flow_starts", db_index=False)
     flow = models.ForeignKey(Flow, on_delete=models.PROTECT, related_name="starts")
     start_type = models.CharField(max_length=1, choices=TYPE_CHOICES)
     status = models.CharField(max_length=1, choices=STATUS_CHOICES, default=STATUS_PENDING)
@@ -1835,12 +1811,6 @@ class FlowStart(LegacyIDMixin, CreatedByMixin, ModifiedByMixin):
 
     class Meta:
         indexes = [
-            # used for the flow start log page
-            models.Index(
-                name="flows_flowstarts_org_created",
-                fields=["org", "-created_on"],
-                condition=Q(created_by__isnull=False),
-            ),
             # used by the flow_starts API endpoint
             models.Index(
                 name="flows_flowstarts_org_modified",
@@ -1891,12 +1861,13 @@ class FlowStartCount(BaseSquashableCount):
         ]
 
 
-class FlowLabel(OrgAsset):
+class FlowLabel(DeletedOnMixin, OrgAsset):
     """
     A label applied to a flow rather than a message
     """
 
     org = models.ForeignKey(Org, on_delete=models.PROTECT, related_name="flow_labels")
+    is_active = None
 
     @classmethod
     def create(cls, org, user, name: str):

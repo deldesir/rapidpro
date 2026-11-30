@@ -57,7 +57,7 @@ from temba.utils.fields import (
     TembaChoiceField,
 )
 from temba.utils.uuid import UUID_REGEX
-from temba.utils.views.mixins import ContextMenuMixin, ModalFormMixin, SpaMixin
+from temba.utils.views.mixins import ContextMenuMixin, ModalFormMixin, ScopedUpdateMixin, SpaMixin
 
 from .models import (
     FlowLabel,
@@ -287,8 +287,19 @@ class FlowCRUDL(SmartCRUDL):
             )
 
         def post(self, request, *args, **kwargs):
-            # try to parse our body
-            definition = json.loads(force_str(request.body))
+            try:
+                definition = json.loads(force_str(request.body))
+                Version(definition[Flow.DEFINITION_SPEC_VERSION])
+            except ValueError, TypeError, KeyError:  # InvalidVersion is a ValueError
+                return JsonResponse(
+                    {
+                        "status": "failure",
+                        "description": _("Your flow failed validation. Please refresh your browser."),
+                        "detail": None,
+                    },
+                    status=400,
+                )
+
             try:
                 flow = self.get_object(self.get_queryset())
                 revision, issues = flow.save_revision(self.request.user, definition)
@@ -318,10 +329,8 @@ class FlowCRUDL(SmartCRUDL):
                     % e.other_user
                 )
                 detail = None
-            except Exception as e:  # pragma: no cover
-                import traceback
-
-                traceback.print_stack(e)
+            except Exception:  # pragma: no cover
+                logger.exception("Error saving flow revision")
                 error = _("Your flow could not be saved. Please refresh your browser.")
                 detail = None
 
@@ -427,7 +436,7 @@ class FlowCRUDL(SmartCRUDL):
         cancel_url = "uuid@flows.flow_editor"
         success_url = "@flows.flow_list"
 
-    class Copy(OrgObjPermsMixin, SmartUpdateView):
+    class Copy(OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView):
         fields = []
 
         def form_valid(self, form):
@@ -644,7 +653,7 @@ class FlowCRUDL(SmartCRUDL):
                     )
 
         def get_bulk_action_labels(self):
-            return self.request.org.flow_labels.filter(is_active=True).order_by(Lower("name"))
+            return self.request.org.flow_labels.filter(deleted_on=None).order_by(Lower("name"))
 
         def build_context_menu(self, menu):
             if self.has_org_perm("flows.flow_create") and not self.is_limit_reached:
@@ -1145,6 +1154,19 @@ class FlowCRUDL(SmartCRUDL):
             except Exception as e:  # pragma: needs cover
                 return JsonResponse(dict(status="error", description="Error parsing JSON: %s" % str(e)), status=400)
 
+            if isinstance(json_dict, dict) and "trigger" in json_dict:
+                valid = "contact" in json_dict and isinstance(json_dict["trigger"], dict)
+            elif isinstance(json_dict, dict) and "resume" in json_dict:
+                valid = "contact" in json_dict and "session" in json_dict
+            else:
+                valid = False
+
+            if not valid:
+                return JsonResponse(
+                    dict(status="error", description="Request must include a contact and a trigger or resume"),
+                    status=400,
+                )
+
             try:
                 return JsonResponse(self._simulate(json_dict))
             except mailroom.RequestException:
@@ -1249,10 +1271,8 @@ class FlowCRUDL(SmartCRUDL):
 
             if flow.org.is_outbox_full():
                 blockers.append(self.blockers["outbox_full"])
-            if flow.org.is_suspended:
-                blockers.append(Org.BLOCKER_SUSPENDED)
-            elif flow.org.is_flagged:
-                blockers.append(Org.BLOCKER_FLAGGED)
+            if flow.org.send_blocker:
+                blockers.append(flow.org.send_blocker)
 
             hours = send_time / timedelta(hours=1)
             if settings.SEND_HOURS_BLOCK and hours >= settings.SEND_HOURS_BLOCK:
@@ -1372,8 +1392,9 @@ class FlowCRUDL(SmartCRUDL):
                     # changed, and if they're in a flow the user must confirm interrupting it
                     search_attrs = self.fields["contact_search"].widget.attrs
                     search_attrs["fixed"] = True
-                    if contact.current_flow:
-                        search_attrs["current_flow"] = contact.current_flow.name
+                    current_flow = contact.get_current_flow()
+                    if current_flow:
+                        search_attrs["current_flow"] = current_flow.name
 
                 if flow:
                     self.fields["flow"].widget = forms.HiddenInput(
@@ -1388,6 +1409,11 @@ class FlowCRUDL(SmartCRUDL):
                         search_attrs["in_a_flow"] = True
 
             def clean_contact_search(self):
+                # the page only hides the start button when there's a blocker, and mailroom delivers for restricted
+                # orgs
+                if self.org.send_blocker:
+                    raise ValidationError(self.org.send_blocker)
+
                 contact_search = self.cleaned_data.get("contact_search")
                 recipients = contact_search.get("recipients", [])
 
@@ -1456,11 +1482,7 @@ class FlowCRUDL(SmartCRUDL):
             """
             uuids = [u for u in self.request.GET.get("c", "").split(",") if u]
             if len(uuids) == 1:
-                return (
-                    self.request.org.contacts.filter(uuid=uuids[0], is_active=True)
-                    .select_related("current_flow")
-                    .first()
-                )
+                return self.request.org.contacts.filter(uuid=uuids[0], is_active=True).first()
             return None
 
         def get_form_kwargs(self):
@@ -1599,7 +1621,7 @@ class FlowLabelCRUDL(SmartCRUDL):
             self.object.delete()
             return self.render_modal_response()
 
-    class Update(ModalFormMixin, OrgObjPermsMixin, SmartUpdateView):
+    class Update(ModalFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView):
         form_class = FlowLabelForm
         success_url = "uuid@flows.flow_filter"
         submit_button_name = _("Save")
@@ -1740,7 +1762,7 @@ class FlowStartCRUDL(SmartCRUDL):
                 )
             return JsonResponse({"results": results})
 
-    class Interrupt(ModalFormMixin, OrgObjPermsMixin, SmartUpdateView):
+    class Interrupt(ModalFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView):
         default_template = "smartmin/delete_confirm.html"
         permission = "flows.flowstart_update"
         fields = ()

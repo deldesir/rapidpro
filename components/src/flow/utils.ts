@@ -526,14 +526,6 @@ export const renderGroupLinks = (groups: NamedObject[], icon?: string) => {
   return renderLinkedObjects(groups, CustomEventType.GroupClicked, icon);
 };
 
-/**
- * Renders a list of contacts as clickable links, showing up to 3 items
- * with a "+X more" indicator if there are more items
- */
-export const renderContactLinks = (contacts: NamedObject[], icon?: string) => {
-  return renderLinkedObjects(contacts, CustomEventType.ContactClicked, icon);
-};
-
 export interface Scheme {
   scheme: string;
   name: string;
@@ -1046,3 +1038,17 @@ export const showLoadErrorDialog = (error: Error): void => {
   console.error('Failed to load flow:', error);
   showErrorDialog(msg('Load Failed'), error.message);
 };
+
+/**
+ * A select option whose name is read through a getter, so that an option
+ * declared in a module-level constant still follows the active locale.
+ */
+export const localizedOption = <V extends string>(
+  value: V,
+  name: () => string
+): { value: V; name: string } => ({
+  value,
+  get name() {
+    return name();
+  }
+});

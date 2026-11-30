@@ -27,6 +27,7 @@ from temba.tickets.models import Ticket, Topic
 from temba.users.models import User
 from temba.utils import json
 from temba.utils.fields import NameValidator
+from temba.utils.models import changed_fields, field_values
 
 from ..models import BulkActionFailure, Resthook, ResthookSubscriber, WebHookEvent
 from ..validators import UniqueForOrgValidator
@@ -108,15 +109,18 @@ class WriteSerializer(serializers.Serializer):
     new instance. Since our logic for that gets relatively complex, we have the serializer make that call.
     """
 
+    starts_sends = False  # whether writing starts sends, which are blocked in more orgs than other writes
+
     def run_validation(self, data=serializers.empty):
         if not isinstance(data, dict):
             raise serializers.ValidationError(
                 detail={"non_field_errors": ["Request body should be a single JSON object"]}
             )
 
-        if self.context["org"].is_flagged or self.context["org"].is_suspended:
-            msg = Org.BLOCKER_FLAGGED if self.context["org"].is_flagged else Org.BLOCKER_SUSPENDED
-            raise serializers.ValidationError(detail={"non_field_errors": [msg]})
+        org = self.context["org"]
+        blocker = org.send_blocker if self.starts_sends else org.write_blocker
+        if blocker:
+            raise serializers.ValidationError(detail={"non_field_errors": [blocker]})
 
         return super().run_validation(data)
 
@@ -246,6 +250,7 @@ class ArticleWriteSerializer(WriteSerializer):
 
         if self.instance:
             article = self.instance
+            before = field_values(article)
             was_published = article.status == Article.STATUS_PUBLISHED
 
             for field in ("title", "description", "body", "language"):
@@ -268,7 +273,7 @@ class ArticleWriteSerializer(WriteSerializer):
                 article.status, article.published_on = Article.STATUS_DRAFT, None
 
             article.modified_by = user
-            article.save()
+            article.save(update_fields=(*changed_fields(article, before), "modified_on"))
         else:
             was_published = False
             article = Article.create(
@@ -286,7 +291,7 @@ class ArticleWriteSerializer(WriteSerializer):
 
         # a draft isn't indexed, so only changes to what is or was published need to be
         if was_published or article.status == Article.STATUS_PUBLISHED:
-            helpdesk.request_indexing()
+            helpdesk.mark_pending()
 
         return article
 
@@ -344,6 +349,8 @@ class BroadcastReadSerializer(ReadSerializer):
 
 
 class BroadcastWriteSerializer(WriteSerializer):
+    starts_sends = True
+
     urns = serializers.ListField(required=False, child=fields.URNField(), max_length=100)
     contacts = fields.ContactField(many=True, required=False)
     groups = fields.ContactGroupField(many=True, required=False)
@@ -610,7 +617,19 @@ class CampaignEventWriteSerializer(WriteSerializer):
             self.instance.unit = unit
             self.instance.delivery_hour = delivery_hour
             self.instance.relative_to = relative_to
-            self.instance.save()
+            self.instance.save(
+                update_fields=(
+                    "event_type",
+                    "flow",
+                    "translations",
+                    "base_language",
+                    "offset",
+                    "unit",
+                    "delivery_hour",
+                    "relative_to",
+                    "modified_on",
+                )
+            )
 
         else:
             needs_scheduling = True
@@ -677,7 +696,7 @@ class ContactReadSerializer(ReadSerializer):
     name = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
     language = serializers.SerializerMethodField()
-    flow = fields.FlowField(source="current_flow")
+    flow = fields.FlowField(source="get_current_flow")
     urns = serializers.SerializerMethodField()
     email = serializers.SerializerMethodField()
     email_verified_on = serializers.SerializerMethodField()
@@ -1330,6 +1349,8 @@ class FlowStartReadSerializer(ReadSerializer):
 
 
 class FlowStartWriteSerializer(WriteSerializer):
+    starts_sends = True
+
     PARAMS_MAX_LENGTH = 10_000
 
     flow = fields.FlowField()
@@ -1583,6 +1604,8 @@ class MsgReadSerializer(ReadSerializer):
 
 
 class MsgWriteSerializer(WriteSerializer):
+    starts_sends = True
+
     contact = fields.ContactField()
     text = serializers.CharField(required=False, max_length=Msg.MAX_TEXT_LEN)
     attachments = fields.MediaField(required=False, many=True, max_items=Msg.MAX_ATTACHMENTS)

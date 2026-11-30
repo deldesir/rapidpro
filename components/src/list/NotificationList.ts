@@ -70,10 +70,10 @@ export class NotificationList extends TembaList {
       const color = '#333';
 
       if (notification.type === 'incident:started') {
-        if (notification.incident.type === 'org:flagged') {
+        if (notification.incident.type === 'org:restricted') {
           icon = Icon.incidents;
           body = msg(
-            'Your workspace was flagged, please contact support for assistance.'
+            'Your workspace was restricted, please contact support for assistance.'
           );
         } else if (notification.incident.type === 'org:suspended') {
           icon = Icon.incidents;
@@ -83,9 +83,6 @@ export class NotificationList extends TembaList {
         } else if (notification.incident.type === 'channel:disconnected') {
           icon = Icon.channel;
           body = msg('Your android channel is not connected');
-        } else if (notification.incident.type === 'channel:templates_failed') {
-          icon = Icon.channel;
-          body = msg('Your WhatsApp channel templates failed syncing');
         } else if (notification.incident.type === 'webhooks:unhealthy') {
           icon = Icon.webhook;
           body = msg('Your webhook calls are not working properly.');
@@ -126,6 +123,9 @@ export class NotificationList extends TembaList {
       } else if (notification.type === 'tickets:opened') {
         icon = Icon.tickets;
         body = msg('New unassigned ticket');
+      } else if (notification.type === 'invitation:accepted') {
+        icon = Icon.users;
+        body = msg(str`${notification.user.email} joined your workspace`);
       }
       return html`<div
         style="color:${color};display:flex;align-items:flex-start;flex-direction:row;font-weight:${notification.is_seen

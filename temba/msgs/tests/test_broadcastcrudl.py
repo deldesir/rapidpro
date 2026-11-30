@@ -8,6 +8,7 @@ from temba import mailroom
 from temba.msgs.forms import ComposeForm
 from temba.msgs.models import Broadcast, Media
 from temba.msgs.views import ScheduleForm
+from temba.orgs.models import Org
 from temba.schedules.models import Schedule
 from temba.templates.models import TemplateTranslation
 from temba.tests import CRUDLTestMixin, TembaTest, mock_mailroom
@@ -230,6 +231,18 @@ class BroadcastCRUDLTest(TembaTest, CRUDLTestMixin):
         # we should have a sent broadcast, so no schedule attached
         self.assertEqual(1, Broadcast.objects.filter(schedule=None).count())
 
+        # restricted orgs can't send even if the page didn't stop them
+        self.org.restrict(Org.RESTRICTED_STAFF)
+        response = self.process_wizard(
+            "create",
+            create_url,
+            self._form_data(translations={"eng": {"text": text}}, contacts=[self.joe], send_when=ScheduleForm.SEND_NOW),
+        )
+        self.assertFormError(response.context["form"], "contact_search", [str(Org.BLOCKER_RESTRICTED)])
+        self.assertEqual(2, Broadcast.objects.count())
+
+        self.org.reactivate()
+
         # servicers should be able to use wizard up to the last step
         self.login(self.customer_support, choose_org=self.org)
         response = self.process_wizard(
@@ -392,7 +405,7 @@ class BroadcastCRUDLTest(TembaTest, CRUDLTestMixin):
         update_url = reverse("msgs.broadcast_update", args=[broadcast.uuid])
 
         self.org.flow_languages = ["eng", "esp"]
-        self.org.save()
+        self.org.save(update_fields=("flow_languages",))
         update_url = reverse("msgs.broadcast_update", args=[broadcast.uuid])
 
         def get_languages(response):
@@ -436,9 +449,10 @@ class BroadcastCRUDLTest(TembaTest, CRUDLTestMixin):
         # and our base language should now be last
         self.assertEqual("und", languages[-1]["iso"])
 
-        # now mark our secondary language as the base language
+        # now make our secondary language the base language, with no value for the primary language
+        broadcast.translations = {"und": {"text": "undefined"}, "esp": {"text": "hola"}}
         broadcast.base_language = "esp"
-        broadcast.save()
+        broadcast.save(update_fields=("translations", "base_language"))
 
         # with a secondary language as the base language, it should come first
         response = self.process_wizard(
@@ -492,7 +506,7 @@ class BroadcastCRUDLTest(TembaTest, CRUDLTestMixin):
         )
 
         # flagged orgs should block
-        self.org.unsuspend()
+        self.org.reactivate()
         self.org.flag()
         mr_mocks.msg_broadcast_preview(query="age > 30", total=2)
         response = self.client.post(preview_url, {"query": "age > 30"}, content_type="application/json")

@@ -6,8 +6,9 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.db import IntegrityError, connection
 from django.db.models import F, Model
-from django.test.utils import override_settings
+from django.test.utils import CaptureQueriesContext, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,7 +17,6 @@ from temba.ai.types.openai.type import OpenAIType
 from temba.api.models import Resthook, WebHookEvent
 from temba.archives.models import Archive
 from temba.campaigns.models import Campaign, CampaignEvent
-from temba.channels.models import SyncEvent
 from temba.contacts.models import ContactExport, ContactField, ContactFire, ContactImport, ContactImportBatch
 from temba.flows.models import FlowLabel, FlowRun, FlowSession, FlowStart, FlowStartCount, ResultsExport
 from temba.globals.models import Global
@@ -26,7 +26,13 @@ from temba.msgs.models import MessageExport, Msg
 from temba.notifications.incidents.builtin import ChannelDisconnectedIncidentType
 from temba.notifications.types.builtin import ExportFinishedNotificationType
 from temba.orgs.models import Export, Invitation, Org, OrgMembership, OrgRole
-from temba.orgs.tasks import delete_released_orgs, restart_stalled_exports
+from temba.orgs.signals import org_status_changed
+from temba.orgs.tasks import (
+    delete_suspended_orgs,
+    purge_deleted_orgs,
+    restart_stalled_exports,
+    suspend_restricted_orgs,
+)
 from temba.request_logs.models import HTTPLog
 from temba.schedules.models import Schedule
 from temba.templates.models import TemplateTranslation
@@ -149,7 +155,7 @@ class OrgTest(TembaTest):
 
     def test_format_datetime(self):
         self.org.timezone = ZoneInfo("America/Mexico_City")
-        self.org.save()
+        self.org.save(update_fields=("timezone",))
 
         date1 = datetime(2000, 1, 1, tzinfo=tzone.utc)
 
@@ -178,48 +184,444 @@ class OrgTest(TembaTest):
 
     def test_get_unique_slug(self):
         self.org.slug = "allo"
-        self.org.save()
+        self.org.save(update_fields=("slug",))
 
         self.assertEqual(Org.get_unique_slug("foo"), "foo")
         self.assertEqual(Org.get_unique_slug("Which part?"), "which-part")
         self.assertEqual(Org.get_unique_slug("Allo"), "allo-2")
 
-    def test_suspend_and_unsuspend(self):
-        def assert_org(org, is_suspended):
+    def test_status(self):
+        suspends_on = datetime(2026, 12, 1, 12, 0, 0, tzinfo=tzone.utc)
+
+        def assert_org(org, status, reason=None, suspends_on=None, *, changed=True):
             org.refresh_from_db()
-            self.assertEqual(is_suspended, org.is_suspended)
-            if is_suspended:
-                self.assertIsNotNone(org.suspended_on)
-            else:
-                self.assertIsNone(org.suspended_on)
+            self.assertEqual(status, org.status)
+            self.assertEqual(reason, org.status_reason)
+            self.assertEqual(changed, org.status_changed_on is not None)
+            self.assertEqual(suspends_on, org.suspends_on)
+
+        signalled = []
+
+        def on_status_changed(sender, org, status, **kwargs):
+            signalled.append((org, status))
+
+        def assert_signalled(*expected):
+            self.assertEqual(list(expected), signalled)
+            signalled.clear()
+
+        org_status_changed.connect(on_status_changed)
+        self.addCleanup(org_status_changed.disconnect, on_status_changed)
 
         self.org.features += [Org.FEATURE_CHILD_ORGS]
+        self.org.save(update_fields=("features",))
         org1_child1 = self.org.create_new(self.admin, "Child 1", tzone.utc, as_child=True)
         org1_child2 = self.org.create_new(self.admin, "Child 2", tzone.utc, as_child=True)
 
+        self.assertIsNone(self.org.send_blocker)
+
+        # the parent reason is only given to children by their parent
+        with self.assertRaises(AssertionError):
+            org1_child1.restrict(Org.RESTRICTED_PARENT)
+
+        self.org.restrict(Org.RESTRICTED_BILLING, suspends_on=suspends_on)
+
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_BILLING, suspends_on)
+        assert_org(org1_child1, Org.STATUS_RESTRICTED, Org.RESTRICTED_PARENT, suspends_on)
+        assert_org(org1_child2, Org.STATUS_RESTRICTED, Org.RESTRICTED_PARENT, suspends_on)
+        assert_org(self.org2, Org.STATUS_ACTIVE, changed=False)
+        assert_signalled(
+            (self.org, Org.STATUS_RESTRICTED),
+            (org1_child1, Org.STATUS_RESTRICTED),
+            (org1_child2, Org.STATUS_RESTRICTED),
+        )
+        self.assertEqual(Org.BLOCKER_RESTRICTED, self.org.send_blocker)
+
+        # restricted workspaces can't create children
+        with self.assertRaises(AssertionError):
+            self.org.create_new(self.admin, "Child 3", tzone.utc, as_child=True)
+
+        self.org.restrict(Org.RESTRICTED_STAFF)  # noop as already restricted
+
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_BILLING, suspends_on)
+        assert_signalled()
+
+        # suspending keeps the reason for the restriction
         self.org.suspend()
 
-        assert_org(self.org, is_suspended=True)
-        assert_org(org1_child1, is_suspended=True)
-        assert_org(org1_child2, is_suspended=True)
-        assert_org(self.org2, is_suspended=False)
-
-        self.assertEqual(1, self.org.incidents.filter(incident_type="org:suspended", ended_on=None).count())
-        self.assertEqual(1, self.admin.notifications.filter(notification_type="incident:started").count())
+        assert_org(self.org, Org.STATUS_SUSPENDED, Org.RESTRICTED_BILLING)
+        assert_org(org1_child1, Org.STATUS_SUSPENDED, Org.RESTRICTED_PARENT)
+        assert_org(org1_child2, Org.STATUS_SUSPENDED, Org.RESTRICTED_PARENT)
+        assert_org(self.org2, Org.STATUS_ACTIVE, changed=False)
+        assert_signalled(
+            (self.org, Org.STATUS_SUSPENDED),
+            (org1_child1, Org.STATUS_SUSPENDED),
+            (org1_child2, Org.STATUS_SUSPENDED),
+        )
+        self.assertEqual(Org.BLOCKER_SUSPENDED, self.org.send_blocker)
 
         self.org.suspend()  # noop
+        self.org.restrict(Org.RESTRICTED_STAFF)  # noop as suspension is stronger
 
-        assert_org(self.org, is_suspended=True)
+        assert_org(self.org, Org.STATUS_SUSPENDED, Org.RESTRICTED_BILLING)
+        assert_signalled()
 
-        self.assertEqual(1, self.org.incidents.filter(incident_type="org:suspended", ended_on=None).count())
+        self.org.reactivate()
 
-        self.org.unsuspend()
+        assert_org(self.org, Org.STATUS_ACTIVE)
+        assert_org(org1_child1, Org.STATUS_ACTIVE)
+        assert_org(self.org2, Org.STATUS_ACTIVE, changed=False)
+        assert_signalled(
+            (self.org, Org.STATUS_ACTIVE),
+            (org1_child1, Org.STATUS_ACTIVE),
+            (org1_child2, Org.STATUS_ACTIVE),
+        )
+        self.assertIsNone(self.org.send_blocker)
 
-        assert_org(self.org, is_suspended=False)
-        assert_org(org1_child1, is_suspended=False)
-        assert_org(self.org2, is_suspended=False)
+        self.org.reactivate()  # noop
+        assert_signalled()
 
-        self.assertEqual(0, self.org.incidents.filter(incident_type="org:suspended", ended_on=None).count())
+        # without a time to be suspended, a restriction lasts until it's lifted
+        self.org.restrict(Org.RESTRICTED_STAFF)
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_STAFF)
+
+        self.org.reactivate()
+
+        assert_org(self.org, Org.STATUS_ACTIVE)
+        assert_signalled((self.org, Org.STATUS_RESTRICTED), (self.org, Org.STATUS_ACTIVE))
+
+        # flagging a child only restricts that child
+        org1_child1.flag()
+
+        assert_org(self.org, Org.STATUS_ACTIVE)
+        assert_org(org1_child1, Org.STATUS_RESTRICTED, Org.RESTRICTED_FLAGGED)
+        assert_org(org1_child2, Org.STATUS_ACTIVE)
+        assert_signalled((org1_child1, Org.STATUS_RESTRICTED))
+        self.assertTrue(org1_child1.is_flagged)
+        self.assertEqual(Org.BLOCKER_FLAGGED, org1_child1.send_blocker)
+        self.assertIsNone(org1_child1.write_blocker)
+        self.assertEqual(Org.BLOCKER_FLAGGED, org1_child1.import_blocker)
+
+        # as does flagging a parent
+        self.org.flag()
+
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_FLAGGED)
+        assert_org(org1_child2, Org.STATUS_ACTIVE)
+        assert_signalled((self.org, Org.STATUS_RESTRICTED))
+
+        self.org.flag()  # noop as already flagged
+        self.org.restrict(Org.RESTRICTED_BILLING, suspends_on=suspends_on)  # noop as billing doesn't replace a flag
+
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_FLAGGED)
+        assert_signalled()
+
+        # unflagging the parent leaves its flagged child alone
+        self.org.unflag()
+
+        assert_org(self.org, Org.STATUS_ACTIVE)
+        assert_org(org1_child1, Org.STATUS_RESTRICTED, Org.RESTRICTED_FLAGGED)
+        assert_signalled((self.org, Org.STATUS_ACTIVE))
+
+        self.org.unflag()  # noop as not flagged
+        assert_signalled()
+
+        # a billing restriction of the parent doesn't replace the flag of a child
+        self.org.restrict(Org.RESTRICTED_BILLING, suspends_on=suspends_on)
+
+        assert_org(org1_child1, Org.STATUS_RESTRICTED, Org.RESTRICTED_FLAGGED)
+        assert_org(org1_child2, Org.STATUS_RESTRICTED, Org.RESTRICTED_PARENT, suspends_on)
+        assert_signalled(
+            (self.org, Org.STATUS_RESTRICTED),
+            (org1_child2, Org.STATUS_RESTRICTED),
+        )
+
+        # and when the flag is lifted, the child goes back to sharing its parent's restriction
+        org1_child1.unflag()
+        assert_org(org1_child1, Org.STATUS_RESTRICTED, Org.RESTRICTED_PARENT, suspends_on)
+        assert_signalled((org1_child1, Org.STATUS_RESTRICTED))
+
+        # flagging replaces a billing or limits restriction, but children keep it until their parent is active again
+        self.org.flag()
+
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_FLAGGED)
+        assert_org(org1_child1, Org.STATUS_RESTRICTED, Org.RESTRICTED_PARENT, suspends_on)
+        assert_org(org1_child2, Org.STATUS_RESTRICTED, Org.RESTRICTED_PARENT, suspends_on)
+
+        assert_signalled((self.org, Org.STATUS_RESTRICTED))
+
+        self.org.unflag()
+        assert_org(org1_child1, Org.STATUS_ACTIVE)
+        assert_org(org1_child2, Org.STATUS_ACTIVE)
+        assert_signalled(
+            (self.org, Org.STATUS_ACTIVE),
+            (org1_child1, Org.STATUS_ACTIVE),
+            (org1_child2, Org.STATUS_ACTIVE),
+        )
+
+        self.org.restrict(Org.RESTRICTED_LIMITS, suspends_on=suspends_on)
+        org1_child1.flag()  # replaces the limits restriction it shared with its parent
+        assert_org(org1_child1, Org.STATUS_RESTRICTED, Org.RESTRICTED_FLAGGED)
+        self.org.reactivate()
+        org1_child1.unflag()
+        assert_org(org1_child1, Org.STATUS_ACTIVE)
+
+        # but not a staff restriction
+        self.org.restrict(Org.RESTRICTED_STAFF)
+        self.org.flag()
+
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_STAFF)
+        self.org.unflag()  # noop as not flagged
+        assert_org(self.org, Org.STATUS_RESTRICTED, Org.RESTRICTED_STAFF)
+        self.org.reactivate()
+
+        # staff restrictions and suspensions only apply to the workspace they're made on
+        signalled.clear()
+        self.org.restrict(Org.RESTRICTED_STAFF)
+        assert_org(org1_child1, Org.STATUS_ACTIVE)
+        self.org.reactivate()
+        self.org.suspend(Org.RESTRICTED_STAFF)
+        assert_org(org1_child1, Org.STATUS_ACTIVE)
+        self.org.reactivate()
+
+        org1_child2.restrict(Org.RESTRICTED_STAFF)
+        org1_child2.suspend(Org.RESTRICTED_STAFF)
+        assert_org(self.org, Org.STATUS_ACTIVE)
+        assert_org(org1_child2, Org.STATUS_SUSPENDED, Org.RESTRICTED_STAFF)
+        org1_child2.reactivate()
+        assert_org(org1_child2, Org.STATUS_ACTIVE)
+
+        # verifying unflags and verifies only that workspace
+        org1_child1.flag()
+        org1_child1.verify()
+        assert_org(org1_child1, Org.STATUS_ACTIVE)
+        self.assertTrue(org1_child1.is_verified)
+        self.assertFalse(Org.objects.get(id=self.org.id).is_verified)
+        self.assertFalse(Org.objects.get(id=org1_child2.id).is_verified)
+
+        # a flagged org can still be suspended
+        self.org.flag()
+        self.org.suspend(Org.RESTRICTED_STAFF)
+
+        assert_org(self.org, Org.STATUS_SUSPENDED, Org.RESTRICTED_STAFF)
+        self.assertEqual(Org.BLOCKER_SUSPENDED, self.org.write_blocker)
+        signalled.clear()
+
+        # a suspension can be given its own reason
+        self.org2.suspend(Org.RESTRICTED_STAFF)
+        assert_org(self.org2, Org.STATUS_SUSPENDED, Org.RESTRICTED_STAFF)
+
+        # including over the reason for a restriction
+        self.org.reactivate()
+        self.org.restrict(Org.RESTRICTED_LIMITS, suspends_on=suspends_on)
+        self.org.suspend(Org.RESTRICTED_STAFF)
+        assert_org(self.org, Org.STATUS_SUSPENDED, Org.RESTRICTED_STAFF)
+
+    @mock_mailroom
+    def test_suspend_interrupts_channels(self, mr_mocks):
+        self.org.features += [Org.FEATURE_CHILD_ORGS]
+        self.org.save(update_fields=("features",))
+        child = self.org.create_new(self.admin, "Child", tzone.utc, as_child=True)
+
+        child_channel = self.create_channel("T", "Child Twilio", "+250785551313", org=child)
+        released = self.create_channel("T", "Old Twilio", "+250785551314")
+        released.is_active = False
+        released.save(update_fields=("is_active",))
+        self.create_channel("T", "Org2 Twilio", "+250785551315", org=self.org2)
+
+        org_channels = set(self.org.channels.filter(is_active=True).values_list("id", flat=True))
+
+        def interrupted():
+            calls = mr_mocks.calls["channel_interrupt"]
+            self.assertTrue(all(c.kwargs == {"reason": "S"} for c in calls))
+            ids = {c.args[1].id for c in calls}
+            mr_mocks.calls["channel_interrupt"].clear()
+            return ids
+
+        # channels are only interrupted once the suspension is committed
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            self.org.suspend(Org.RESTRICTED_STAFF)
+        self.assertEqual(set(), interrupted())
+
+        # a suspension which isn't for billing or limits doesn't apply to children, so neither do the interruptions
+        for callback in callbacks:
+            callback()
+        self.assertEqual(org_channels, interrupted())
+
+        # suspending again doesn't interrupt them again
+        with self.captureOnCommitCallbacks(execute=True):
+            self.org.suspend(Org.RESTRICTED_STAFF)
+        self.assertEqual(set(), interrupted())
+
+        # but a billing suspension cascades, so the children's channels are interrupted too, except those of a child
+        # already suspended by staff
+        self.org.reactivate()
+        suspended_child = self.org.create_new(self.admin, "Suspended", tzone.utc, as_child=True)
+        self.create_channel("T", "Suspended Twilio", "+250785551316", org=suspended_child)
+        with self.captureOnCommitCallbacks(execute=True):
+            suspended_child.suspend(Org.RESTRICTED_STAFF)
+        interrupted()
+
+        self.org.restrict(Org.RESTRICTED_BILLING)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.org.suspend()
+        self.assertEqual(org_channels | {child_channel.id}, interrupted())
+
+    def test_suspend_restricted_orgs(self):
+        self.org.features += [Org.FEATURE_CHILD_ORGS]
+        self.org.save(update_fields=("features",))
+        child = self.org.create_new(self.admin, "Child", tzone.utc, as_child=True)
+
+        self.org.restrict(Org.RESTRICTED_BILLING, suspends_on=timezone.now() - timedelta(minutes=5))
+        self.org2.restrict(Org.RESTRICTED_LIMITS, suspends_on=timezone.now() + timedelta(days=1))
+
+        # each org is locked while deciding whether to suspend it
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual({"suspended": 1}, suspend_restricted_orgs())
+
+        self.assertTrue(any("FOR UPDATE" in q["sql"] for q in queries.captured_queries))
+
+        for org, status in ((self.org, "S"), (child, "S"), (self.org2, "R")):
+            org.refresh_from_db()
+            self.assertEqual(status, org.status, f"unexpected status for {org.name}")
+
+        self.assertEqual({"suspended": 0}, suspend_restricted_orgs())
+
+        # an org reactivated after being fetched but before being reached isn't suspended
+        self.org.reactivate()
+        self.org.restrict(Org.RESTRICTED_BILLING, suspends_on=timezone.now() - timedelta(minutes=5))
+
+        real_select_for_update = Org.objects.select_for_update
+
+        def select_for_update(*args, **kwargs):
+            Org.objects.filter(id=self.org.id).update(status=Org.STATUS_ACTIVE, status_reason=None, suspends_on=None)
+            return real_select_for_update(*args, **kwargs)
+
+        with patch.object(Org.objects, "select_for_update", side_effect=select_for_update):
+            self.assertEqual({"suspended": 0}, suspend_restricted_orgs())
+
+        self.org.refresh_from_db()
+        self.assertEqual(Org.STATUS_ACTIVE, self.org.status)
+
+        # nor is one restricted again in that time for a reason which doesn't lead to suspension
+        self.org.restrict(Org.RESTRICTED_BILLING, suspends_on=timezone.now() - timedelta(minutes=5))
+
+        def select_for_update(*args, **kwargs):
+            Org.objects.filter(id=self.org.id).update(status_reason=Org.RESTRICTED_STAFF, suspends_on=None)
+            return real_select_for_update(*args, **kwargs)
+
+        with patch.object(Org.objects, "select_for_update", side_effect=select_for_update):
+            self.assertEqual({"suspended": 0}, suspend_restricted_orgs())
+
+        self.org.refresh_from_db()
+        self.assertEqual(Org.STATUS_RESTRICTED, self.org.status)
+
+    def test_schedule_deletion(self):
+        deletes_on = timezone.now() + timedelta(days=30)
+
+        with self.assertRaises(AssertionError):
+            self.org.schedule_deletion(deletes_on)
+
+        self.org.restrict(Org.RESTRICTED_BILLING)
+        with self.assertRaises(AssertionError):
+            self.org.schedule_deletion(deletes_on)
+
+        self.org.suspend()
+        self.org.schedule_deletion(deletes_on)
+
+        self.org.refresh_from_db()
+        self.assertEqual(deletes_on, self.org.deletes_on)
+
+        # any change of status cancels it
+        self.org.reactivate()
+
+        self.org.refresh_from_db()
+        self.assertEqual(Org.STATUS_ACTIVE, self.org.status)
+        self.assertIsNone(self.org.deletes_on)
+
+        # and only a suspended org can have one
+        with self.assertRaises(IntegrityError):
+            Org.objects.filter(id=self.org.id).update(deletes_on=deletes_on)
+
+    def test_delete_suspended_orgs(self):
+        self.org.features += [Org.FEATURE_CHILD_ORGS]
+        self.org.save(update_fields=("features",))
+        child = self.org.create_new(self.admin, "Child", tzone.utc, as_child=True)
+
+        self.org.restrict(Org.RESTRICTED_BILLING)
+        self.org.suspend()
+        self.org.schedule_deletion(timezone.now() - timedelta(minutes=5))
+
+        self.org2.suspend(Org.RESTRICTED_STAFF)
+        self.org2.schedule_deletion(timezone.now() + timedelta(days=1))
+
+        with CaptureQueriesContext(connection) as queries, self.assertLogs("temba.orgs.models", "WARNING") as logs:
+            self.assertEqual({"deleted": 1, "skipped": 0, "failed": 0}, delete_suspended_orgs())
+
+        self.assertTrue(any("FOR UPDATE" in q["sql"] for q in queries.captured_queries))
+        self.assertEqual(
+            [
+                f"WARNING:temba.orgs.models:released 'Child' (#{child.id})",
+                f"WARNING:temba.orgs.models:released 'Nyaruka' (#{self.org.id})",
+            ],
+            logs.output,
+        )
+
+        for org, deleted in ((self.org, True), (child, True), (self.org2, False)):
+            org.refresh_from_db()
+            self.assertEqual(deleted, org.deleted_on is not None, f"unexpected deletion state for {org.name}")
+
+        self.assertEqual({"deleted": 0, "skipped": 0, "failed": 0}, delete_suspended_orgs())
+
+        # an org reactivated after being fetched but before being reached isn't deleted
+        self.org2.schedule_deletion(timezone.now() - timedelta(minutes=5))
+
+        real_select_for_update = Org.objects.select_for_update
+
+        def select_for_update(*args, **kwargs):
+            Org.objects.filter(id=self.org2.id).update(status=Org.STATUS_ACTIVE, status_reason=None, deletes_on=None)
+            return real_select_for_update(*args, **kwargs)
+
+        with patch.object(Org.objects, "select_for_update", side_effect=select_for_update):
+            self.assertEqual({"deleted": 0, "skipped": 0, "failed": 0}, delete_suspended_orgs())
+
+        self.org2.refresh_from_db()
+        self.assertIsNone(self.org2.deleted_on)
+
+        # an org with a child which isn't suspended isn't deleted, since the child would be deleted with it
+        self.org2.features += [Org.FEATURE_CHILD_ORGS]
+        self.org2.save(update_fields=("features",))
+        child2 = self.org2.create_new(self.admin, "Child 2", tzone.utc, as_child=True)
+        self.org2.suspend(Org.RESTRICTED_STAFF)
+        self.org2.schedule_deletion(timezone.now() - timedelta(minutes=5))
+
+        self.assertEqual({"deleted": 0, "skipped": 1, "failed": 0}, delete_suspended_orgs())
+
+        child2.suspend(Org.RESTRICTED_STAFF)
+        self.assertEqual({"deleted": 1, "skipped": 0, "failed": 0}, delete_suspended_orgs())
+
+        child2.refresh_from_db()
+        self.assertIsNotNone(child2.deleted_on)
+
+        # an org which fails to be deleted doesn't stop the others
+        org3 = Org.objects.create(name="Org 3", timezone=tzone.utc, created_by=self.admin, modified_by=self.admin)
+        org4 = Org.objects.create(name="Org 4", timezone=tzone.utc, created_by=self.admin, modified_by=self.admin)
+        for org, deletes_on in ((org3, timezone.now() - timedelta(days=2)), (org4, timezone.now() - timedelta(days=1))):
+            org.suspend(Org.RESTRICTED_STAFF)
+            org.schedule_deletion(deletes_on)
+
+        real_release = Org.release
+
+        def release(org, user, **kwargs):
+            if org.id == org3.id:
+                raise ValueError("boom")
+            return real_release(org, user, **kwargs)
+
+        with patch.object(Org, "release", release):
+            self.assertEqual({"deleted": 1, "skipped": 0, "failed": 1}, delete_suspended_orgs())
+
+        org3.refresh_from_db()
+        org4.refresh_from_db()
+        self.assertIsNone(org3.deleted_on)
+        self.assertIsNotNone(org4.deleted_on)
 
     def test_set_flow_languages(self):
         self.org.set_flow_languages(self.admin, ["eng", "fra"])
@@ -384,6 +786,13 @@ class OrgTest(TembaTest):
                 url + ".json", json.dumps(data), content_type="application/json", HTTP_X_FORWARDED_HTTPS="https"
             )
 
+        start_url = f"{reverse('flows.flow_start', args=[])}?flow={flow.id}"
+
+        def start_flow_via_ui():
+            return self.client.post(
+                start_url, {"flow": flow.id, "contact_search": get_contact_search(query='uuid="{mark.uuid}"')}
+            )
+
         self.org.flag()
         self.org.refresh_from_db()
         self.assertTrue(self.org.is_flagged)
@@ -391,13 +800,8 @@ class OrgTest(TembaTest):
         expected_message = "Sorry, your workspace is currently flagged. To re-enable starting flows and sending messages, please contact support."
 
         # while we are flagged, we can't start flows
-        start_url = f"{reverse('flows.flow_start', args=[])}?flow={flow.id}"
-        self.assertRaises(
-            AssertionError,
-            self.client.post,
-            start_url,
-            {"flow": flow.id, "contact_search": get_contact_search(query='uuid="{mark.uuid}"')},
-        )
+        response = start_flow_via_ui()
+        self.assertFormError(response.context["form"], "contact_search", [expected_message])
 
         response = send_broadcast_via_api()
         self.assertContains(response, expected_message, status_code=400)
@@ -405,19 +809,32 @@ class OrgTest(TembaTest):
         response = start_flow_via_api()
         self.assertContains(response, expected_message, status_code=400)
 
-        # unflag org and suspend it instead
+        # unflag org and restrict it instead
         self.org.unflag()
+        self.org.restrict(Org.RESTRICTED_STAFF)
+
+        expected_message = "Sorry, your workspace is currently restricted. To re-enable starting flows and sending messages, please contact support."
+
+        response = start_flow_via_ui()
+        self.assertFormError(response.context["form"], "contact_search", [expected_message])
+
+        response = send_broadcast_via_api()
+        self.assertContains(response, expected_message, status_code=400)
+
+        response = start_flow_via_api()
+        self.assertContains(response, expected_message, status_code=400)
+
+        response = self.client.get(reverse("msgs.msg_inbox"))
+        self.assertContains(response, "Workspace restricted")
+
+        # and then suspend it
         self.org.suspend()
 
         expected_message = "Sorry, your workspace is currently suspended. To re-enable starting flows and sending messages, please contact support."
 
         # we also can't start flows
-        self.assertRaises(
-            AssertionError,
-            self.client.post,
-            start_url,
-            {"flow": flow.id, "contact_search": get_contact_search(query='uuid="{mark.uuid}"')},
-        )
+        response = start_flow_via_ui()
+        self.assertFormError(response.context["form"], "contact_search", [expected_message])
 
         response = send_broadcast_via_api()
         self.assertContains(response, expected_message, status_code=400)
@@ -434,12 +851,9 @@ class OrgTest(TembaTest):
         self.assertEqual(mr_mocks.calls["flow_start"], [])
 
         # unsuspend our org and start a flow
-        self.org.unsuspend()
+        self.org.reactivate()
 
-        self.client.post(
-            start_url,
-            {"flow": flow.id, "contact_search": get_contact_search(query='uuid="{mark.uuid}"')},
-        )
+        start_flow_via_ui()
 
         self.assertEqual(len(mr_mocks.calls["flow_start"]), 1)
 
@@ -493,6 +907,7 @@ class OrgTest(TembaTest):
 
         mother_reg.refresh_from_db()
         self.assertFalse(mother_reg.is_active)
+        self.assertIsNotNone(mother_reg.deleted_on)
 
         subscriber.refresh_from_db()
         self.assertFalse(subscriber.is_active)
@@ -509,7 +924,7 @@ class OrgTest(TembaTest):
         self.assertEqual(self.org.get_limit(Org.LIMIT_FLOWS), 10_000)
 
         self.org.limits = dict(fields=500, groups=500, contacts=100_000)
-        self.org.save()
+        self.org.save(update_fields=("limits",))
 
         self.assertEqual(self.org.get_limit(Org.LIMIT_FIELDS), 500)
         self.assertEqual(self.org.get_limit(Org.LIMIT_GROUPS), 500)
@@ -521,7 +936,7 @@ class OrgTest(TembaTest):
         self.assertEqual(self.org.api_rates, {})
 
         self.org.api_rates = {"v2.contacts": "10000/hour"}
-        self.org.save()
+        self.org.save(update_fields=("api_rates",))
 
         self.assertEqual(self.org.api_rates, {"v2.contacts": "10000/hour"})
 
@@ -634,9 +1049,7 @@ class OrgDeleteTest(TembaTest):
         self._create_archive_content(org, add)
         self._create_tally_content(org, add)
 
-        # suspend and flag org to generate incident and notifications
-        org.suspend()
-        org.unsuspend()
+        # flag org to generate incident and notifications
         org.flag()
         org.unflag()
         for incident in org.incidents.all():
@@ -647,17 +1060,10 @@ class OrgDeleteTest(TembaTest):
     def _create_channel_content(self, org, add) -> tuple:
         channel1 = add(self.create_channel("TG", "Telegram", "+250785551212", org=org))
         channel2 = add(self.create_channel("A", "Android", "+1234567890", org=org))
-        add(
-            SyncEvent.create(
-                channel2,
-                dict(pending=[], retry=[], power_source="P", power_status="full", power_level="100", network_type="W"),
-                [],
-            )
-        )
         add(ChannelDisconnectedIncidentType.get_or_create(channel2))
         add(
             HTTPLog.objects.create(
-                org=org, channel=channel2, log_type=HTTPLog.WHATSAPP_TEMPLATES_SYNCED, request_time=10, is_error=False
+                org=org, channel=channel2, log_type=HTTPLog.WEBHOOK_CALLED, request_time=10, is_error=False
             )
         )
 
@@ -709,8 +1115,8 @@ class OrgDeleteTest(TembaTest):
                 exited_on=timezone.now(),
             )
         )
-        contacts[0].current_flow = flow1
-        contacts[0].save(update_fields=("current_flow",))
+        contacts[0].current_flow_uuid = flow1.uuid
+        contacts[0].save(update_fields=("current_flow_uuid",))
 
         flow_label1 = add(FlowLabel.create(org, user, "Cool Flows"))
         flow_label2 = add(FlowLabel.create(org, user, "Crazy Flows"))
@@ -936,9 +1342,8 @@ class OrgDeleteTest(TembaTest):
     def assertOrgActive(self, org, org_content=()):
         org.refresh_from_db()
 
-        self.assertTrue(org.is_active)
-        self.assertIsNone(org.released_on)
         self.assertIsNone(org.deleted_on)
+        self.assertIsNone(org.purged_on)
 
         for o in org_content:
             self.assertTrue(self._exists(o), f"{repr(o)} should still exist")
@@ -946,9 +1351,8 @@ class OrgDeleteTest(TembaTest):
     def assertOrgReleased(self, org, org_content=()):
         org.refresh_from_db()
 
-        self.assertFalse(org.is_active)
-        self.assertIsNotNone(org.released_on)
-        self.assertIsNone(org.deleted_on)
+        self.assertIsNotNone(org.deleted_on)
+        self.assertIsNone(org.purged_on)
 
         for o in org_content:
             self.assertTrue(self._exists(o), f"{repr(o)} should still exist")
@@ -956,10 +1360,9 @@ class OrgDeleteTest(TembaTest):
     def assertOrgDeleted(self, org, org_content=()):
         org.refresh_from_db()
 
-        self.assertFalse(org.is_active)
         self.assertEqual({}, org.config)
-        self.assertIsNotNone(org.released_on)
         self.assertIsNotNone(org.deleted_on)
+        self.assertIsNotNone(org.purged_on)
 
         for o in org_content:
             self.assertFalse(self._exists(o), f"{repr(o)} shouldn't still exist")
@@ -999,7 +1402,17 @@ class OrgDeleteTest(TembaTest):
         self.assertOrgActive(self.org, org1_content)
         self.assertOrgActive(self.org2, org2_content)
 
-        self.org.release(self.customer_support)
+        with self.assertLogs("temba.orgs.models", "WARNING") as logs:
+            self.org.release(self.customer_support)
+
+        self.assertEqual(
+            [
+                f"WARNING:temba.orgs.models:released 'Child 1' (#{org1_child1.id})",
+                f"WARNING:temba.orgs.models:released 'Child 2' (#{org1_child2.id})",
+                f"WARNING:temba.orgs.models:released 'Nyaruka' (#{self.org.id})",
+            ],
+            logs.output,
+        )
 
         # org and its children should be marked for deletion
         self.assertOrgReleased(self.org, org1_content)
@@ -1014,7 +1427,7 @@ class OrgDeleteTest(TembaTest):
         self.assertUserActive(self.admin2)
         self.assertUserActive(group_admin)  # because they still have access to org #2
 
-        delete_released_orgs()
+        purge_deleted_orgs()
 
         self.assertOrgReleased(self.org, org1_content)  # deletion hasn't occurred yet because releasing was too soon
         self.assertOrgReleased(org1_child1)
@@ -1022,12 +1435,12 @@ class OrgDeleteTest(TembaTest):
         self.assertOrgActive(self.org2, org2_content)
 
         # make it look like released orgs were released over a week ago
-        Org.objects.exclude(released_on=None).update(released_on=F("released_on") - timedelta(days=8))
+        Org.objects.exclude(deleted_on=None).update(deleted_on=F("deleted_on") - timedelta(days=8))
 
         # a membership added after release shouldn't block deletion of the team it references
         self.org.add_user(self.agent, OrgRole.AGENT, team=Team.objects.get(org=self.org, name="Spam Only"))
 
-        delete_released_orgs()
+        purge_deleted_orgs()
 
         self.assertOrgDeleted(self.org, org1_content)
         self.assertFalse(self.org.users.exists())
@@ -1051,9 +1464,9 @@ class OrgDeleteTest(TembaTest):
         Model.delete(self.org)
 
         # releasing an already released org won't do anything
-        prev_released_on = self.org.released_on
+        prev_deleted_on = self.org.deleted_on
         self.org.release(self.customer_support)
-        self.assertEqual(prev_released_on, self.org.released_on)
+        self.assertEqual(prev_deleted_on, self.org.deleted_on)
 
 
 class AnonOrgTest(TembaTest):
@@ -1066,7 +1479,7 @@ class AnonOrgTest(TembaTest):
         super().setUp()
 
         self.org.is_anon = True
-        self.org.save()
+        self.org.save(update_fields=("is_anon",))
 
     def test_contacts(self):
         contact = self.create_contact(None, phone="+250788123123")

@@ -37,6 +37,7 @@ from temba.utils.views.mixins import (
     ModalFormMixin,
     ModalHeaderMixin,
     PostOnlyMixin,
+    ScopedUpdateMixin,
     SpaMixin,
     StaffOnlyMixin,
 )
@@ -375,7 +376,17 @@ class BroadcastCRUDL(SmartCRUDL):
             broadcast.template = template
             broadcast.template_variables = template_variables
             broadcast.modified_by = self.request.user
-            broadcast.save()
+            broadcast.save(
+                update_fields=(
+                    "translations",
+                    "query",
+                    "exclusions",
+                    "template",
+                    "template_variables",
+                    "modified_by",
+                    "modified_on",
+                )
+            )
 
             broadcast.update_recipients(groups=groups, contacts=contacts)
 
@@ -385,7 +396,6 @@ class BroadcastCRUDL(SmartCRUDL):
             repeat_period = schedule_form.cleaned_data["repeat_period"]
             repeat_days_of_week = schedule_form.cleaned_data["repeat_days_of_week"]
             schedule.update_schedule(start_time, repeat_period, repeat_days_of_week=repeat_days_of_week)
-            broadcast.save()
 
             return HttpResponseRedirect(self.get_success_url())
 
@@ -428,10 +438,8 @@ class BroadcastCRUDL(SmartCRUDL):
             if org.is_outbox_full():
                 blockers.append(self.blockers["outbox_full"])
 
-            if org.is_suspended:
-                blockers.append(Org.BLOCKER_SUSPENDED)
-            elif org.is_flagged:
-                blockers.append(Org.BLOCKER_FLAGGED)
+            if org.send_blocker:
+                blockers.append(org.send_blocker)
 
             if not org.get_send_channel():
                 # users who can't add channels themselves can't follow a link to do so
@@ -461,7 +469,7 @@ class BroadcastCRUDL(SmartCRUDL):
                 }
             )
 
-    class Interrupt(ModalFormMixin, OrgObjPermsMixin, SmartUpdateView):
+    class Interrupt(ModalFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView):
         default_template = "smartmin/delete_confirm.html"
         slug_url_kwarg = "uuid"
         permission = "msgs.broadcast_update"
@@ -552,7 +560,7 @@ class MsgCRUDL(SmartCRUDL):
                 ),
             ]
 
-            labels = Label.get_active_for_org(org).order_by(Lower("name"))
+            labels = Label.get_for_org(org).order_by(Lower("name"))
             label_items = []
             label_counts = LabelCount.get_totals([lb for lb in labels])
             for label in labels:
@@ -600,7 +608,7 @@ class MsgCRUDL(SmartCRUDL):
             if len(label_id) == 1:
                 return MsgFolder.from_code(label_id), None
             else:
-                return None, Label.get_active_for_org(self.request.org).get(uuid=label_id)
+                return None, Label.get_for_org(self.request.org).get(uuid=label_id)
 
         def create_export(self, org, user, form):
             export_all = bool(int(form.cleaned_data["export_all"]))
@@ -692,7 +700,7 @@ class MsgCRUDL(SmartCRUDL):
         allow_export = True
 
         def get_bulk_actions(self):
-            return () if self.request.org.is_suspended else ("resend",)
+            return () if self.request.org.send_blocker else ("resend",)
 
     class Filter(MsgListView):
         search_fields = ("text__icontains", "contact__name__icontains")
@@ -797,7 +805,7 @@ class LabelCRUDL(SmartCRUDL):
 
             return obj
 
-    class Update(ModalFormMixin, OrgObjPermsMixin, SmartUpdateView):
+    class Update(ModalFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView):
         form_class = LabelForm
         success_url = "uuid@msgs.msg_filter"
         title = _("Update Label")

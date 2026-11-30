@@ -46,6 +46,9 @@ class UserManager(AuthUserManager):
 class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
     SYSTEM = {"email": "system", "first_name": "System"}
 
+    # Django auth and allauth save users whole, e.g. on setting a password, and only this app writes them
+    allow_unscoped_save = True
+
     EMAIL_FIELD = "email"
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -138,14 +141,14 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
         is_member = Exists(OrgMembership.objects.filter(org=OuterRef("id"), user=self))
         is_group_admin = Exists(self.groups.filter(admin_orgs=OuterRef("id")))
 
-        return Org.objects.filter(is_active=True).filter(is_member | is_group_admin).order_by("name")
+        return Org.objects.filter(deleted_on=None).filter(is_member | is_group_admin).order_by("name")
 
     def get_owned_orgs(self):
         """
         Gets the orgs where this user is the only user.
         """
         owned_orgs = []
-        for org in self.orgs.filter(is_active=True):
+        for org in self.orgs.filter(deleted_on=None):
             if not org.users.exclude(id=self.id).exists():
                 owned_orgs.append(org)
         return owned_orgs
@@ -199,7 +202,7 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
         """
         Gets this users active API tokens for the given org
         """
-        return self.api_tokens.filter(org=org, is_active=True)
+        return self.api_tokens.filter(org=org, deleted_on=None)
 
     def as_engine_ref(self) -> dict:
         return {"uuid": str(self.uuid), "name": self.name}
@@ -223,14 +226,14 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
         self.email = f"{str(uuid4())}@temba.io"
         self.password = ""
         self.is_active = False
-        self.save()
+        self.save(update_fields=("first_name", "last_name", "email", "password", "is_active"))
 
         # cleanup allauth stuff
         self.socialaccount_set.all().delete()
         self.emailaddress_set.all().delete()
 
         # release any API tokens, one by one so each is recorded
-        for token in self.api_tokens.filter(is_active=True):
+        for token in self.api_tokens.filter(deleted_on=None):
             token.release(user)
 
         # remove from any permission groups
@@ -241,7 +244,7 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
             org.release(user, release_users=False)
 
         # remove user from all roles on other orgs
-        for org in self.orgs.filter(is_active=True):
+        for org in self.orgs.filter(deleted_on=None):
             org.remove_user(self)
 
     def __str__(self):

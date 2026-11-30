@@ -54,10 +54,6 @@
   <source>Last seen <x id="0" equiv-text="${lastSeen.duration}"/></source>
   <target>Vu pour la dernière fois <x id="0" equiv-text="${lastSeen.duration}"/></target>
 </trans-unit>
-<trans-unit id="s6dbbe2646b239ca5">
-  <source>Closed</source>
-  <target>Fermé</target>
-</trans-unit>
 <trans-unit id="sf7c0eba7c822e3d6">
   <source>Bold</source>
   <target>Gras</target>
@@ -692,10 +688,6 @@
   <source>Featured</source>
   <target>En vedette</target>
 </trans-unit>
-<trans-unit id="sfa7fe0d8c2046111">
-  <source>Everything Else</source>
-  <target>Tout le reste</target>
-</trans-unit>
 <trans-unit id="scd576e61f93828d0">
   <source>Search tickets</source>
   <target>Rechercher des tickets</target>
@@ -990,10 +982,6 @@
   <source>No notifications</source>
   <target>Aucune notification</target>
 </trans-unit>
-<trans-unit id="s2b8c3c32964c67ac">
-  <source>Your workspace was flagged, please contact support for assistance.</source>
-  <target>Votre espace de travail a été signalé, veuillez contacter l'assistance pour obtenir de l'aide.</target>
-</trans-unit>
 <trans-unit id="sd78bda51c42187f3">
   <source>Your workspace was suspended, please contact support for assistance.</source>
   <target>Votre espace de travail a été suspendu, veuillez contacter l'assistance pour obtenir de l'aide.</target>
@@ -1001,10 +989,6 @@
 <trans-unit id="s4da18bec52bf5648">
   <source>Your android channel is not connected</source>
   <target>Votre canal Android n'est pas connecté</target>
-</trans-unit>
-<trans-unit id="s358edca3fc337c88">
-  <source>Your WhatsApp channel templates failed syncing</source>
-  <target>La synchronisation des modèles de votre canal WhatsApp a échoué</target>
 </trans-unit>
 <trans-unit id="se815ea098ec82f9b">
   <source>Your webhook calls are not working properly.</source>
@@ -1533,30 +1517,39 @@
 </trans-unit>
 <trans-unit id="s4c29078e3fac16ce">
   <source>Searching articles</source>
+  <target>Recherche d'articles</target>
 </trans-unit>
 <trans-unit id="sa62d0398be435bb0">
   <source>Links to an article</source>
+  <target>Renvoie vers un article</target>
 </trans-unit>
 <trans-unit id="s8d2ab15f65e011c2">
   <source>Links to an address</source>
+  <target>Renvoie vers une adresse</target>
 </trans-unit>
 <trans-unit id="s03007732a34e7c5e">
   <source>https:// or an article title</source>
+  <target>https:// ou le titre d'un article</target>
 </trans-unit>
 <trans-unit id="se44dd3f2702d6bdb">
   <source>Remove link</source>
+  <target>Supprimer le lien</target>
 </trans-unit>
 <trans-unit id="s47825e83c2d9e940">
   <source>No matching articles</source>
+  <target>Aucun article correspondant</target>
 </trans-unit>
 <trans-unit id="scc1db59d292cbc4c">
   <source>Section</source>
+  <target>Section</target>
 </trans-unit>
 <trans-unit id="sf8377ceea7083edf">
   <source>Change cover image</source>
+  <target>Changer l'image de couverture</target>
 </trans-unit>
 <trans-unit id="s8fc556c37b60845d">
   <source>Add a cover image</source>
+  <target>Ajouter une image de couverture</target>
 </trans-unit>
 <trans-unit id="sd1f44f1a8bc20e67">
   <source>Email</source>
@@ -1564,69 +1557,91 @@
 </trans-unit>
 <trans-unit id="s1104a7eac4dac164">
   <source>Unable to connect to chat</source>
+  <target>Impossible de se connecter au chat</target>
 </trans-unit>
 <trans-unit id="s7c459993827517b8">
   <source>Your message could not be sent</source>
+  <target>Votre message n'a pas pu être envoyé</target>
 </trans-unit>
 <trans-unit id="se3ed881a961f14bd">
   <source>Emoji</source>
+  <target>Emoji</target>
 </trans-unit>
 <trans-unit id="s97f6e6b329f62301">
   <source>Frequently used</source>
+  <target>Fréquemment utilisés</target>
 </trans-unit>
 <trans-unit id="sa9d13f71e8de590f">
   <source>Search emoji</source>
+  <target>Rechercher un emoji</target>
 </trans-unit>
 <trans-unit id="sf50402600c3d5dac">
   <source>No emoji found</source>
+  <target>Aucun emoji trouvé</target>
 </trans-unit>
 <trans-unit id="s67cc427214876d96">
   <source>Too many attachments</source>
+  <target>Trop de pièces jointes</target>
 </trans-unit>
 <trans-unit id="s2c613f55190525c2">
   <source>File type not supported</source>
+  <target>Type de fichier non pris en charge</target>
 </trans-unit>
 <trans-unit id="sfa99679af4c07130">
   <source>File is too large</source>
+  <target>Le fichier est trop volumineux</target>
 </trans-unit>
 <trans-unit id="sa361fcab60d93eba">
   <source>Unable to upload file</source>
+  <target>Impossible de téléverser le fichier</target>
 </trans-unit>
 <trans-unit id="s82a4e28ab5b56670">
   <source>Connected</source>
+  <target>Connecté</target>
 </trans-unit>
 <trans-unit id="scde3342a428aaee8">
   <source>Offline</source>
+  <target>Hors ligne</target>
 </trans-unit>
 <trans-unit id="s7cca8a9dbdc4f5e6">
   <source>The chat is not connected.</source>
+  <target>Le chat n'est pas connecté.</target>
 </trans-unit>
 <trans-unit id="s31853dc46cf19846">
   <source>Reconnect</source>
+  <target>Se reconnecter</target>
 </trans-unit>
 <trans-unit id="sac72064efd7b3464">
   <source>Add an attachment</source>
+  <target>Ajouter une pièce jointe</target>
 </trans-unit>
 <trans-unit id="s3ab33766abd1267c">
   <source>Write a message</source>
+  <target>Écrivez un message</target>
 </trans-unit>
 <trans-unit id="se87720a0d34ad7b9">
   <source>Add an emoji</source>
+  <target>Ajouter un emoji</target>
 </trans-unit>
 <trans-unit id="s57adf424d57c8a0f">
   <source>Send</source>
+  <target>Envoyer</target>
 </trans-unit>
 <trans-unit id="s2d9a6ca558b0444d">
   <source>Drop files to attach them</source>
+  <target>Déposez les fichiers pour les joindre</target>
 </trans-unit>
 <trans-unit id="s5d47d9945079dcc7">
   <source>Close chat</source>
+  <target>Fermer le chat</target>
 </trans-unit>
 <trans-unit id="s268292503b5b4aef">
   <source>Send a message and we'll reply here.</source>
+  <target>Envoyez un message et nous vous répondrons ici.</target>
 </trans-unit>
 <trans-unit id="s8739101d033ef475">
   <source>Open chat</source>
+  <target>Ouvrir le chat</target>
 </trans-unit>
 <trans-unit id="sca4fb8fafd9b52e5">
   <source>Verified</source>
@@ -1666,30 +1681,37 @@
 </trans-unit>
 <trans-unit id="s33d494d91061e06d">
   <source>Save the result as {name}</source>
+  <target>Enregistrer le résultat sous {name}</target>
   <note from="lit-localize">{name} is a text box for the result name. Keep {name} as it is.</note>
 </trans-unit>
 <trans-unit id="s2f1345908b7598ed">
   <source>Each language must translate its {categories}</source>
+  <target>Chaque langue doit traduire ses {categories}</target>
   <note from="lit-localize">{categories} is a checkbox labeled "categories". Keep it as it is.</note>
 </trans-unit>
 <trans-unit id="s07638cdeb02122f4">
   <source>Each language must translate its {rules} {categories}</source>
+  <target>Chaque langue doit traduire ses {rules} {categories}</target>
   <note from="lit-localize">{rules} and {categories} are checkboxes labeled "rules" and "categories". Keep them as they are.</note>
 </trans-unit>
 <trans-unit id="s67124f6a285153c0">
   <source>rules</source>
+  <target>règles</target>
   <note from="lit-localize">A checkbox in "Each language must translate its {rules} {categories}"</note>
 </trans-unit>
 <trans-unit id="sa9b45f49b577aded">
   <source>categories</source>
+  <target>catégories</target>
   <note from="lit-localize">A checkbox in "Each language must translate its {rules} {categories}"</note>
 </trans-unit>
 <trans-unit id="s1c0a25d505a394f0">
   <source>If there's no reply after {duration} go to **No Response**</source>
+  <target>S'il n'y a pas de réponse après {duration}, aller à **No Response**</target>
   <note from="lit-localize">{duration} is a dropdown of times, e.g. "5 minutes". Keep {duration} and the ** markers as they are.</note>
 </trans-unit>
 <trans-unit id="s74b6c3618d370674">
   <source>Require {confidence} confidence or higher, or go to **Other**</source>
+  <target>Exiger une confiance {confidence} ou supérieure, sinon aller à **Other**</target>
   <note from="lit-localize">{confidence} is a dropdown of "low", "medium" and "high". Keep {confidence} and the ** markers as they are.</note>
 </trans-unit>
 <trans-unit id="ha37d55c66580b850">
@@ -1717,6 +1739,1353 @@
 <trans-unit id="scc7a3682dd25ae19">
   <source>Optional</source>
   <target>Facultatif</target>
+</trans-unit>
+<trans-unit id="s2fd07bfa38737ad6">
+  <source>Add to Group</source>
+  <target>Ajouter à un groupe</target>
+</trans-unit>
+<trans-unit id="s01331ea608ccd7e0">
+  <source>Good for triggering campaigns or targeting later broadcasts.</source>
+  <target>Utile pour déclencher des campagnes ou cibler de futures diffusions.</target>
+</trans-unit>
+<trans-unit id="s032a05c67d2ee46f">
+  <source>Add URN</source>
+  <target>Ajouter un URN</target>
+</trans-unit>
+<trans-unit id="sfc4ce11ec960dd3f">
+  <source>Save another phone number, handle or address for the contact.</source>
+  <target>Enregistre un autre numéro de téléphone, identifiant ou adresse pour le contact.</target>
+</trans-unit>
+<trans-unit id="hf049d4c794515a64">
+  <source>Add <x id="0" equiv-text="${friendlyScheme} ${renderHighlightedText(action.path, true)}"/></source>
+  <target>Ajouter <x id="0" equiv-text="${friendlyScheme} ${renderHighlightedText(action.path, true)}"/></target>
+</trans-unit>
+<trans-unit id="sf049d4c794515a64">
+  <source>Add <x id="0" equiv-text="${friendlyScheme} ${action.path}"/></source>
+  <target>Ajouter <x id="0" equiv-text="${friendlyScheme} ${action.path}"/></target>
+</trans-unit>
+<trans-unit id="sa779ce5fd6696179">
+  <source>URN Value</source>
+  <target>Valeur de l'URN</target>
+</trans-unit>
+<trans-unit id="s9d7e964406d3222f">
+  <source>e.g. a phone number or Facebook ID</source>
+  <target>p. ex. un numéro de téléphone ou un identifiant Facebook</target>
+</trans-unit>
+<trans-unit id="s0f7ff719a33a4571">
+  <source>URN type is required</source>
+  <target>Le type d'URN est requis</target>
+</trans-unit>
+<trans-unit id="s707483d0152b4358">
+  <source>URN value is required</source>
+  <target>La valeur de l'URN est requise</target>
+</trans-unit>
+<trans-unit id="sa10e46deca3ff747">
+  <source>Add Input Labels</source>
+  <target>Étiqueter le message</target>
+</trans-unit>
+<trans-unit id="s324f689858f58660">
+  <source>Tag the contact's last message so it's easy to find in the inbox.</source>
+  <target>Étiquette le dernier message du contact pour le retrouver facilement dans la boîte de réception.</target>
+</trans-unit>
+<trans-unit id="s8a9eb438abac7c6a">
+  <source>Labels</source>
+  <target>Étiquettes</target>
+</trans-unit>
+<trans-unit id="s913674ec4365e88a">
+  <source>Typing a new name creates a new label.</source>
+  <target>Saisir un nouveau nom crée une nouvelle étiquette.</target>
+</trans-unit>
+<trans-unit id="s7a3db3fc50f93b32">
+  <source>Enter a Flow</source>
+  <target>Entrer dans un flux</target>
+</trans-unit>
+<trans-unit id="s3902a35dd971ad18">
+  <source>The contact runs another flow, then carries on here once it's done.</source>
+  <target>Le contact exécute un autre flux, puis continue ici une fois celui-ci terminé.</target>
+</trans-unit>
+<trans-unit id="sd939185840181160">
+  <source>Select a flow...</source>
+  <target>Sélectionnez un flux...</target>
+</trans-unit>
+<trans-unit id="saae4e7e3f52d4c20">
+  <source>Play Recording</source>
+  <target>Lire un enregistrement</target>
+</trans-unit>
+<trans-unit id="s5c1326613974de5a">
+  <source>Use a recorded prompt instead of text-to-speech.</source>
+  <target>Utilise un message enregistré au lieu de la synthèse vocale.</target>
+</trans-unit>
+<trans-unit id="s568cd6561a579d9d">
+  <source>Recording URL</source>
+  <target>URL de l'enregistrement</target>
+</trans-unit>
+<trans-unit id="sbb5c47908a5c4898">
+  <source>Remove from Group</source>
+  <target>Retirer d'un groupe</target>
+</trans-unit>
+<trans-unit id="s2e5333dee46532ad">
+  <source>Takes effect right away, including for campaigns based on the group.</source>
+  <target>Prend effet immédiatement, y compris pour les campagnes basées sur le groupe.</target>
+</trans-unit>
+<trans-unit id="s3a9a569100d13628">
+  <source>Remove from all groups</source>
+  <target>Retirer de tous les groupes</target>
+</trans-unit>
+<trans-unit id="s1a3fe5e9d273a3e5">
+  <source>At least one group must be selected or check "Remove from all groups"</source>
+  <target>Sélectionnez au moins un groupe ou cochez « Retirer de tous les groupes »</target>
+</trans-unit>
+<trans-unit id="se2e05cecad487e39">
+  <source>Request Opt-In</source>
+  <target>Demander un consentement</target>
+</trans-unit>
+<trans-unit id="s1704bb7e38edbd91">
+  <source>No longer supported. Shown so older flows still open.</source>
+  <target>N'est plus pris en charge. Affiché pour que les anciens flux puissent toujours s'ouvrir.</target>
+</trans-unit>
+<trans-unit id="s5d393b74f865c18c">
+  <source>Unknown opt-in</source>
+  <target>Consentement inconnu</target>
+</trans-unit>
+<trans-unit id="h0a4358ee717631cb">
+  <source>Request <x id="0" equiv-text="&lt;strong&gt;${optinName}&lt;/strong&gt;"/></source>
+  <target>Demander <x id="0" equiv-text="&lt;strong&gt;${optinName}&lt;/strong&gt;"/></target>
+</trans-unit>
+<trans-unit id="sd25df37df7cb7738">
+  <source>Request <x id="0" equiv-text="${optinName}"/></source>
+  <target>Demander <x id="0" equiv-text="${optinName}"/></target>
+</trans-unit>
+<trans-unit id="s7e2dfd47326f3594">
+  <source>Spoken to the caller with text-to-speech, or played from a recording.</source>
+  <target>Lu à l'appelant par synthèse vocale ou diffusé à partir d'un enregistrement.</target>
+</trans-unit>
+<trans-unit id="s3e100c9e53f1536c">
+  <source>This workspace has no voice channel.</source>
+  <target>Cet espace de travail n'a pas de canal vocal.</target>
+</trans-unit>
+<trans-unit id="seb8c7c11a6c3f9ec">
+  <source>Recording</source>
+  <target>Enregistrement</target>
+</trans-unit>
+<trans-unit id="sfa45eb738eca18ec">
+  <source>Add a recording</source>
+  <target>Ajouter un enregistrement</target>
+</trans-unit>
+<trans-unit id="s3d6120c4498a9e8c">
+  <source>Send Broadcast</source>
+  <target>Envoyer une diffusion</target>
+</trans-unit>
+<trans-unit id="s321ff9e7ab41ee81">
+  <source>Reach other contacts or groups, not just the one in this flow.</source>
+  <target>Touche d'autres contacts ou groupes, pas seulement celui de ce flux.</target>
+</trans-unit>
+<trans-unit id="scd4476e8227087fe">
+  <source>Can include attachments and expressions, e.g. `@contact.name`.</source>
+  <target>Peut inclure des pièces jointes et des expressions, p. ex. `@contact.name`.</target>
+</trans-unit>
+<trans-unit id="s0003de96ed16b30b">
+  <source>WhatsApp Template</source>
+  <target>Modèle WhatsApp</target>
+</trans-unit>
+<trans-unit id="s4bf2701342c16a3f">
+  <source>Send Email</source>
+  <target>Envoyer un e-mail</target>
+</trans-unit>
+<trans-unit id="sded32fa47b74dfa1">
+  <source>Notify your team or anyone else, with details from the flow.</source>
+  <target>Informe votre équipe ou toute autre personne, avec des détails du flux.</target>
+</trans-unit>
+<trans-unit id="s484729ac1ed1e0bd">
+  <source>This workspace has no email configuration.</source>
+  <target>Cet espace de travail n'a pas de configuration e-mail.</target>
+</trans-unit>
+<trans-unit id="sbbc53e0e54d7946f">
+  <source>Subject</source>
+  <target>Objet</target>
+</trans-unit>
+<trans-unit id="s018fe77d21c7f327">
+  <source>At least one recipient email address is required</source>
+  <target>Au moins une adresse e-mail de destinataire est requise</target>
+</trans-unit>
+<trans-unit id="sa311a24c1471a974">
+  <source>Document</source>
+  <target>Document</target>
+</trans-unit>
+<trans-unit id="s388b8fb3add8a81a">
+  <source>Reply on the channel they're using, with quick replies or attachments.</source>
+  <target>Répond sur le canal utilisé, avec des réponses rapides ou des pièces jointes.</target>
+</trans-unit>
+<trans-unit id="s560a25c1e3262436">
+  <source>This workspace has no messaging channel.</source>
+  <target>Cet espace de travail n'a pas de canal de messagerie.</target>
+</trans-unit>
+<trans-unit id="seb3bbb4d6bc4c5df">
+  <source>Add quick replies...</source>
+  <target>Ajouter des réponses rapides...</target>
+</trans-unit>
+<trans-unit id="s03952457b9f76558">
+  <source>Expression (e.g. @contact.photo)</source>
+  <target>Expression (p. ex. @contact.photo)</target>
+</trans-unit>
+<trans-unit id="s8793201107228dc4">
+  <source>Quick Replies</source>
+  <target>Réponses rapides</target>
+</trans-unit>
+<trans-unit id="s49ff9c2e09502555">
+  <source>Runtime Attachments</source>
+  <target>Pièces jointes dynamiques</target>
+</trans-unit>
+<trans-unit id="sa8c47fc4836560ea">
+  <source>Each message can only have up to 10 attachments</source>
+  <target>Chaque message ne peut contenir que 10 pièces jointes au maximum</target>
+</trans-unit>
+<trans-unit id="sc31c8d023868f958">
+  <source>Each message can only have up to 10 total attachments</source>
+  <target>Chaque message ne peut contenir que 10 pièces jointes au total</target>
+</trans-unit>
+<trans-unit id="s95941fd6d5c40b1f">
+  <source>Update Channel</source>
+  <target>Mettre à jour le canal</target>
+</trans-unit>
+<trans-unit id="sd38be25b3eff48a9">
+  <source>Choose which of your channels reaches this contact from now on.</source>
+  <target>Choisit lequel de vos canaux sera désormais utilisé pour ce contact.</target>
+</trans-unit>
+<trans-unit id="hb7cbd5c26acd003d">
+  <source>Set to <x id="0" equiv-text="&lt;strong&gt;${action.channel.name}&lt;/strong&gt;"/></source>
+  <target>Définir sur <x id="0" equiv-text="&lt;strong&gt;${action.channel.name}&lt;/strong&gt;"/></target>
+</trans-unit>
+<trans-unit id="sbf048fea6f2f38f2">
+  <source>Set to <x id="0" equiv-text="${action.channel.name}"/></source>
+  <target>Définir sur <x id="0" equiv-text="${action.channel.name}"/></target>
+</trans-unit>
+<trans-unit id="s1da50951bdd7a204">
+  <source>Channel</source>
+  <target>Canal</target>
+</trans-unit>
+<trans-unit id="s8ac0de69676edbd4">
+  <source>Update Email</source>
+  <target>Mettre à jour l'e-mail</target>
+</trans-unit>
+<trans-unit id="sf4affe3c8d01ac00">
+  <source>Keep the address the contact gave you on their profile.</source>
+  <target>Conserve dans le profil du contact l'adresse qu'il vous a donnée.</target>
+</trans-unit>
+<trans-unit id="s8e0910edc6a3ecf2">
+  <source>Clear email</source>
+  <target>Effacer l'e-mail</target>
+</trans-unit>
+<trans-unit id="s778f59b0ab6e8ec0">
+  <source>Update Field</source>
+  <target>Mettre à jour un champ</target>
+</trans-unit>
+<trans-unit id="s985f89125bb65e69">
+  <source>Store what you learn about the contact for later flows and reports.</source>
+  <target>Enregistre ce que vous apprenez sur le contact pour de futurs flux et rapports.</target>
+</trans-unit>
+<trans-unit id="s601619faa90965b0">
+  <source>Set <x id="0" equiv-text="${action.field.name}"/> to <x id="1" equiv-text="${action.value}"/></source>
+  <target>Définir <x id="0" equiv-text="${action.field.name}"/> sur <x id="1" equiv-text="${action.value}"/></target>
+</trans-unit>
+<trans-unit id="he6ea16cd53884fbb">
+  <source>Clear <x id="0" equiv-text="&lt;strong&gt;${action.field.name}&lt;/strong&gt;"/></source>
+  <target>Effacer <x id="0" equiv-text="&lt;strong&gt;${action.field.name}&lt;/strong&gt;"/></target>
+</trans-unit>
+<trans-unit id="s39361dd7dca92508">
+  <source>Clear <x id="0" equiv-text="${action.field.name}"/></source>
+  <target>Effacer <x id="0" equiv-text="${action.field.name}"/></target>
+</trans-unit>
+<trans-unit id="s42a1ebe17efda727">
+  <source>Field</source>
+  <target>Champ</target>
+</trans-unit>
+<trans-unit id="sc86ef9aedea74460">
+  <source>Typing a new name creates a new field.</source>
+  <target>Saisir un nouveau nom crée un nouveau champ.</target>
+</trans-unit>
+<trans-unit id="s993a806ae14d4f1c">
+  <source>Clears it when empty, and can include expressions, e.g. `@input.text`.</source>
+  <target>L'efface si vide, et peut inclure des expressions, p. ex. `@input.text`.</target>
+</trans-unit>
+<trans-unit id="s6e25707d75fc8fc6">
+  <source>Update Language</source>
+  <target>Mettre à jour la langue</target>
+</trans-unit>
+<trans-unit id="s3297be13910c692f">
+  <source>Later messages and flows will use translations in this language.</source>
+  <target>Les messages et flux suivants utiliseront les traductions dans cette langue.</target>
+</trans-unit>
+<trans-unit id="s2d56aac296b6da5e">
+  <source>Language is required</source>
+  <target>Une langue est requise</target>
+</trans-unit>
+<trans-unit id="s902c9f75eb5d9a97">
+  <source>Update Name</source>
+  <target>Mettre à jour le nom</target>
+</trans-unit>
+<trans-unit id="s5e04f0dbb8167d38">
+  <source>Useful once the contact has told you what to call them.</source>
+  <target>Utile une fois que le contact vous a indiqué comment l'appeler.</target>
+</trans-unit>
+<trans-unit id="sf5d335c2c4a295e5">
+  <source>Clear name</source>
+  <target>Effacer le nom</target>
+</trans-unit>
+<trans-unit id="hbf048fea6f2f38f2">
+  <source>Set to <x id="0" equiv-text="${renderHighlightedText(action.name, true)}"/></source>
+  <target>Définir sur <x id="0" equiv-text="${renderHighlightedText(action.name, true)}"/></target>
+</trans-unit>
+<trans-unit id="s8c379fa73cf75fe6">
+  <source>Update Status</source>
+  <target>Mettre à jour le statut</target>
+</trans-unit>
+<trans-unit id="s726a88a7e432e278">
+  <source>Stopped and blocked contacts won't get any more messages.</source>
+  <target>Les contacts arrêtés et bloqués ne recevront plus de messages.</target>
+</trans-unit>
+<trans-unit id="sc711b897542642d9">
+  <source>Save Flow Result</source>
+  <target>Enregistrer un résultat de flux</target>
+</trans-unit>
+<trans-unit id="s7c9c59c9097ac27c">
+  <source>Results show up in flow reports and can be used later in the flow.</source>
+  <target>Les résultats apparaissent dans les rapports du flux et peuvent être utilisés plus loin dans le flux.</target>
+</trans-unit>
+<trans-unit id="s0e88f6c884f1be97">
+  <source>Typing a new name creates a new result.</source>
+  <target>Saisir un nouveau nom crée un nouveau résultat.</target>
+</trans-unit>
+<trans-unit id="s8ee2794a6bca6fe7">
+  <source>Can include expressions, e.g. `@input.text`.</source>
+  <target>Peut inclure des expressions, p. ex. `@input.text`.</target>
+</trans-unit>
+<trans-unit id="sf434091ccc026bc0">
+  <source>Select recipients manually</source>
+  <target>Sélectionner les destinataires manuellement</target>
+</trans-unit>
+<trans-unit id="sae4c7ccd2f1367a1">
+  <source>Select a contact with a query</source>
+  <target>Sélectionner un contact avec une requête</target>
+</trans-unit>
+<trans-unit id="s2ee0786aaa39a99c">
+  <source>Create a new contact</source>
+  <target>Créer un nouveau contact</target>
+</trans-unit>
+<trans-unit id="s61619e86b41f611d">
+  <source>Start Flow</source>
+  <target>Démarrer un flux</target>
+</trans-unit>
+<trans-unit id="sc7008c6faf5a09e4">
+  <source>Kick off a flow for other contacts, separate from this one.</source>
+  <target>Lance un flux pour d'autres contacts, indépendamment de celui-ci.</target>
+</trans-unit>
+<trans-unit id="s8ce6c7f8426be4c5">
+  <source>Start Type</source>
+  <target>Type de démarrage</target>
+</trans-unit>
+<trans-unit id="s64ad1705909f288f">
+  <source>Contact Query</source>
+  <target>Requête de contacts</target>
+</trans-unit>
+<trans-unit id="s7ae012587bc4bd7f">
+  <source>Only one matching contact is started.</source>
+  <target>Un seul contact correspondant est démarré.</target>
+</trans-unit>
+<trans-unit id="s8dbbbb3a2fb78e9d">
+  <source>e.g. household_id = @fields.household_id</source>
+  <target>p. ex. household_id = @fields.household_id</target>
+</trans-unit>
+<trans-unit id="sd149dff460c8dc41">
+  <source>Skip contacts currently in a flow</source>
+  <target>Ignorer les contacts actuellement dans un flux</target>
+</trans-unit>
+<trans-unit id="s64760e9238dc9b70">
+  <source>Prevents interrupting contacts who are already in a flow.</source>
+  <target>Évite d'interrompre les contacts qui sont déjà dans un flux.</target>
+</trans-unit>
+<trans-unit id="s0c3e5e78f4560bfc">
+  <source>At least one contact or group must be selected</source>
+  <target>Sélectionnez au moins un contact ou un groupe</target>
+</trans-unit>
+<trans-unit id="s3c4dd7825ccc6b22">
+  <source>Contact query is required</source>
+  <target>Une requête de contacts est requise</target>
+</trans-unit>
+<trans-unit id="s669b18c6d2d9c95b">
+  <source>None</source>
+  <target>Aucun</target>
+</trans-unit>
+<trans-unit id="see522a0ebbc0f0f7">
+  <source>Responses are categorized by the first rule they match.</source>
+  <target>Les réponses sont classées selon la première règle à laquelle elles correspondent.</target>
+</trans-unit>
+<trans-unit id="sea74bf2b70c27113">
+  <source>Rule</source>
+  <target>Règle</target>
+</trans-unit>
+<trans-unit id="s621eff46971c8d99">
+  <source>Used to reference this result elsewhere in the flow.</source>
+  <target>Sert à référencer ce résultat ailleurs dans le flux.</target>
+</trans-unit>
+<trans-unit id="s87df8113e738c467">
+  <source>Result Name</source>
+  <target>Nom du résultat</target>
+</trans-unit>
+<trans-unit id="sef4fbc2988835ec1">
+  <source>Save Result</source>
+  <target>Enregistrer le résultat</target>
+</trans-unit>
+<trans-unit id="sebe1e01d3ce62fcd">
+  <source>Translations</source>
+  <target>Traductions</target>
+</trans-unit>
+<trans-unit id="sd9945e5f9b01d71e">
+  <source>Send Airtime</source>
+  <target>Envoyer du crédit</target>
+</trans-unit>
+<trans-unit id="s253a92c65ad2278a">
+  <source>Top up the contact's phone. The transfer completes in the background.</source>
+  <target>Recharge le téléphone du contact. Le transfert s'effectue en arrière-plan.</target>
+</trans-unit>
+<trans-unit id="s4dce693da0c0c7f7">
+  <source>Airtime Amounts</source>
+  <target>Montants de crédit</target>
+</trans-unit>
+<trans-unit id="s5d4793045396a507">
+  <source>The contact receives the amount in their mobile network's currency.</source>
+  <target>Le contact reçoit le montant dans la devise de son réseau mobile.</target>
+</trans-unit>
+<trans-unit id="sba98a7152d80b949">
+  <source>Amount</source>
+  <target>Montant</target>
+</trans-unit>
+<trans-unit id="s490471551adfa5fd">
+  <source>Select a currency</source>
+  <target>Sélectionnez une devise</target>
+</trans-unit>
+<trans-unit id="s68470da3151c3d90">
+  <source>Split by Contact Field</source>
+  <target>Diviser par champ de contact</target>
+</trans-unit>
+<trans-unit id="s31a620e814bf239a">
+  <source>Branch on what you already know about the contact.</source>
+  <target>Oriente selon ce que vous savez déjà du contact.</target>
+</trans-unit>
+<trans-unit id="s26a26d51868e1b30">
+  <source>Select a field...</source>
+  <target>Sélectionnez un champ...</target>
+</trans-unit>
+<trans-unit id="sd2ce5322097b8d3a">
+  <source>Split by Expression</source>
+  <target>Diviser par expression</target>
+</trans-unit>
+<trans-unit id="s42f36c39d11de3d3">
+  <source>Branch on any value you can build, like a date or a calculation.</source>
+  <target>Oriente selon n'importe quelle valeur que vous pouvez construire, comme une date ou un calcul.</target>
+</trans-unit>
+<trans-unit id="s6ab73c998850c5ab">
+  <source>Expression</source>
+  <target>Expression</target>
+</trans-unit>
+<trans-unit id="s98865bf3776e1c1f">
+  <source>e.g. @fields.age</source>
+  <target>p. ex. @fields.age</target>
+</trans-unit>
+<trans-unit id="sb46e1aecb860c49b">
+  <source>Split by Group</source>
+  <target>Diviser par groupe</target>
+</trans-unit>
+<trans-unit id="sc3df4f81fa1af7d1">
+  <source>Send members of different groups down different paths.</source>
+  <target>Envoie les membres de différents groupes sur des chemins différents.</target>
+</trans-unit>
+<trans-unit id="s7345bbed9468c52a">
+  <source>Routes contacts to the first of these groups they belong to.</source>
+  <target>Oriente les contacts vers le premier de ces groupes auquel ils appartiennent.</target>
+</trans-unit>
+<trans-unit id="s5f99482451ec0936">
+  <source>Call classifier</source>
+  <target>Appeler le classificateur</target>
+</trans-unit>
+<trans-unit id="sbc528a1b48cdd25c">
+  <source>Work out what the last message means and branch on its intent.</source>
+  <target>Détermine ce que signifie le dernier message et oriente selon son intention.</target>
+</trans-unit>
+<trans-unit id="sd95dcfeddbdfc866">
+  <source>Always pick a category</source>
+  <target>Toujours choisir une catégorie</target>
+</trans-unit>
+<trans-unit id="sbcfc2c66895adf36">
+  <source>Split by AI</source>
+  <target>Diviser par IA</target>
+</trans-unit>
+<trans-unit id="s1473ba12b6c93f0a">
+  <source>Let AI read a value and pick the category it fits best.</source>
+  <target>Laisse l'IA lire une valeur et choisir la catégorie qui lui convient le mieux.</target>
+</trans-unit>
+<trans-unit id="s5da52af9b083c29a">
+  <source>Model</source>
+  <target>Modèle</target>
+</trans-unit>
+<trans-unit id="s9f7ca4bedafa966a">
+  <source>Descriptions help the model decide when each category fits.</source>
+  <target>Les descriptions aident le modèle à décider quand chaque catégorie convient.</target>
+</trans-unit>
+<trans-unit id="se8b92ef3f8e57128">
+  <source>Category name</source>
+  <target>Nom de la catégorie</target>
+</trans-unit>
+<trans-unit id="s4751dfb9fb0442c4">
+  <source>Description (optional)</source>
+  <target>Description (facultative)</target>
+</trans-unit>
+<trans-unit id="sc1fbf74a2011b2ac">
+  <source>Require Confidence</source>
+  <target>Exiger un niveau de confiance</target>
+</trans-unit>
+<trans-unit id="sd4025255bba16ed5">
+  <source>Call AI</source>
+  <target>Appeler l'IA</target>
+</trans-unit>
+<trans-unit id="s657e0ef5134d6b13">
+  <source>Give AI instructions, and use its answer later in the flow.</source>
+  <target>Donne des instructions à l'IA et utilise sa réponse plus loin dans le flux.</target>
+</trans-unit>
+<trans-unit id="s256a6919b8ea1698">
+  <source>LLM</source>
+  <target>LLM</target>
+</trans-unit>
+<trans-unit id="sdb1595f5c742dfbb">
+  <source>Input</source>
+  <target>Entrée</target>
+</trans-unit>
+<trans-unit id="s06b193b37b7dd2d1">
+  <source>e.g. @input</source>
+  <target>p. ex. @input</target>
+</trans-unit>
+<trans-unit id="s34bc4cc9fb5b7aa4">
+  <source>Instructions</source>
+  <target>Instructions</target>
+</trans-unit>
+<trans-unit id="s86c2aee597f3b794">
+  <source>The output is available as **`@locals._llm_output`**.</source>
+  <target>Le résultat est disponible sous **`@locals._llm_output`**.</target>
+</trans-unit>
+<trans-unit id="s41db25c77e9a22ce">
+  <source>Random Split</source>
+  <target>Division aléatoire</target>
+</trans-unit>
+<trans-unit id="s6acb1170a99a5389">
+  <source>Useful for A/B tests and spreading contacts across paths.</source>
+  <target>Utile pour les tests A/B et pour répartir les contacts entre plusieurs chemins.</target>
+</trans-unit>
+<trans-unit id="s6f8b83a0f895b075">
+  <source>Contacts are divided evenly and at random between the buckets.</source>
+  <target>Les contacts sont répartis équitablement et au hasard entre les groupes.</target>
+</trans-unit>
+<trans-unit id="sbd4dacec9908f677">
+  <source>Bucket</source>
+  <target>Groupe</target>
+</trans-unit>
+<trans-unit id="s7501f55600044336">
+  <source>Bucket name</source>
+  <target>Nom du groupe</target>
+</trans-unit>
+<trans-unit id="sa3a31c7fdc85d2f2">
+  <source>Call Resthook</source>
+  <target>Appeler un resthook</target>
+</trans-unit>
+<trans-unit id="s95d0db1fae416724">
+  <source>Hand data to an integration like Zapier, then branch on the response.</source>
+  <target>Transmet des données à une intégration comme Zapier, puis oriente selon la réponse.</target>
+</trans-unit>
+<trans-unit id="s0140e03b8295ede0">
+  <source>Resthook</source>
+  <target>Resthook</target>
+</trans-unit>
+<trans-unit id="s68dbc44be3539efa">
+  <source>first result</source>
+  <target>premier résultat</target>
+</trans-unit>
+<trans-unit id="sbdd01d23560db9be">
+  <source>second result</source>
+  <target>deuxième résultat</target>
+</trans-unit>
+<trans-unit id="s13a62eb5e3e8f3a3">
+  <source>third result</source>
+  <target>troisième résultat</target>
+</trans-unit>
+<trans-unit id="se0b8217c8ddd978a">
+  <source>fourth result</source>
+  <target>quatrième résultat</target>
+</trans-unit>
+<trans-unit id="sf2414bff60f4f823">
+  <source>fifth result</source>
+  <target>cinquième résultat</target>
+</trans-unit>
+<trans-unit id="s661f5cdbfdb1963c">
+  <source>sixth result</source>
+  <target>sixième résultat</target>
+</trans-unit>
+<trans-unit id="sb7537694fa522dcf">
+  <source>seventh result</source>
+  <target>septième résultat</target>
+</trans-unit>
+<trans-unit id="sf454d2e6894db3a1">
+  <source>eighth result</source>
+  <target>huitième résultat</target>
+</trans-unit>
+<trans-unit id="s1cdf046b408dc273">
+  <source>ninth result</source>
+  <target>neuvième résultat</target>
+</trans-unit>
+<trans-unit id="s2fd0b050eba4ad91">
+  <source>tenth result</source>
+  <target>dixième résultat</target>
+</trans-unit>
+<trans-unit id="s810373c0f0e31bd8">
+  <source>11th result</source>
+  <target>11e résultat</target>
+</trans-unit>
+<trans-unit id="sd0296e1a808e721b">
+  <source>12th result</source>
+  <target>12e résultat</target>
+</trans-unit>
+<trans-unit id="s761a50024434d692">
+  <source>13th result</source>
+  <target>13e résultat</target>
+</trans-unit>
+<trans-unit id="s945a9c00a992acd5">
+  <source>14th result</source>
+  <target>14e résultat</target>
+</trans-unit>
+<trans-unit id="se36c94e458da19fc">
+  <source>15th result</source>
+  <target>15e résultat</target>
+</trans-unit>
+<trans-unit id="s557c3a282780996f">
+  <source>16th result</source>
+  <target>16e résultat</target>
+</trans-unit>
+<trans-unit id="s5484d8551da57416">
+  <source>17th result</source>
+  <target>17e résultat</target>
+</trans-unit>
+<trans-unit id="sfb1c870ed9c7be79">
+  <source>18th result</source>
+  <target>18e résultat</target>
+</trans-unit>
+<trans-unit id="s12d547bd72eb9f10">
+  <source>19th result</source>
+  <target>19e résultat</target>
+</trans-unit>
+<trans-unit id="sb5b70e252ade8530">
+  <source>20th result</source>
+  <target>20e résultat</target>
+</trans-unit>
+<trans-unit id="s286548b880f43114">
+  <source>Don't delimit result</source>
+  <target>Ne pas délimiter le résultat</target>
+</trans-unit>
+<trans-unit id="sbee30e0be08e40e8">
+  <source>Delimited by spaces</source>
+  <target>Délimité par des espaces</target>
+</trans-unit>
+<trans-unit id="s11e4f61ccb94ed27">
+  <source>Delimited by periods</source>
+  <target>Délimité par des points</target>
+</trans-unit>
+<trans-unit id="s73bc7fb6ac5fd214">
+  <source>Delimited by plusses</source>
+  <target>Délimité par des signes plus</target>
+</trans-unit>
+<trans-unit id="s69ab7ab9bc4794a1">
+  <source>Split by Result</source>
+  <target>Diviser par résultat</target>
+</trans-unit>
+<trans-unit id="s65fa1c72d2fa0f09">
+  <source>Branch on an answer collected earlier in this flow.</source>
+  <target>Oriente selon une réponse recueillie plus tôt dans ce flux.</target>
+</trans-unit>
+<trans-unit id="se3b6cc91ca5d7a4b">
+  <source>Select a result...</source>
+  <target>Sélectionnez un résultat...</target>
+</trans-unit>
+<trans-unit id="s222df9cb6e3d5816">
+  <source>Flow Result</source>
+  <target>Résultat de flux</target>
+</trans-unit>
+<trans-unit id="s554fb4251c55c945">
+  <source>Delimiting splits on one part of the result, e.g. its first word.</source>
+  <target>Délimiter divise selon une partie du résultat, p. ex. son premier mot.</target>
+</trans-unit>
+<trans-unit id="sf78838d8cf6a6291">
+  <source>Split by URN Type</source>
+  <target>Diviser par type d'URN</target>
+</trans-unit>
+<trans-unit id="sf2c440ea77dcb87a">
+  <source>Branch on how the contact reaches you, like SMS, WhatsApp or email.</source>
+  <target>Oriente selon la façon dont le contact vous joint, comme SMS, WhatsApp ou e-mail.</target>
+</trans-unit>
+<trans-unit id="sa2964ef162cc0af5">
+  <source>Channel Types</source>
+  <target>Types de canal</target>
+</trans-unit>
+<trans-unit id="s621ab8e10070e9b0">
+  <source>Routes contacts by the type of address they used, e.g. a phone number or Facebook ID.</source>
+  <target>Oriente les contacts selon le type d'adresse utilisé, p. ex. un numéro de téléphone ou un identifiant Facebook.</target>
+</trans-unit>
+<trans-unit id="s693f9c1c3c6fa7b7">
+  <source>Run another flow, then come back here when it completes or expires.</source>
+  <target>Exécute un autre flux, puis revient ici lorsqu'il se termine ou expire.</target>
+</trans-unit>
+<trans-unit id="s4c0f11bcc718b0b0">
+  <source>The contact returns here once the subflow completes or expires.</source>
+  <target>Le contact revient ici une fois le sous-flux terminé ou expiré.</target>
+</trans-unit>
+<trans-unit id="s1c0f7e3a9a6bce79">
+  <source>Parameters</source>
+  <target>Paramètres</target>
+</trans-unit>
+<trans-unit id="sa6ea4d401084d793">
+  <source>Parameter name</source>
+  <target>Nom du paramètre</target>
+</trans-unit>
+<trans-unit id="sd7e39dc441e29163">
+  <source>Open Ticket</source>
+  <target>Ouvrir un ticket</target>
+</trans-unit>
+<trans-unit id="s842042a61ad059d2">
+  <source>A person on your team will be able to follow up.</source>
+  <target>Une personne de votre équipe pourra assurer le suivi.</target>
+</trans-unit>
+<trans-unit id="s11cc72e3db49fec4">
+  <source>Topic</source>
+  <target>Sujet</target>
+</trans-unit>
+<trans-unit id="s0e7535ff12ae7a8a">
+  <source>Assignee</source>
+  <target>Responsable</target>
+</trans-unit>
+<trans-unit id="s6686fcc6d2c8f0bd">
+  <source>Note</source>
+  <target>Note</target>
+</trans-unit>
+<trans-unit id="se4d58afccbb329dc">
+  <source>Call Webhook</source>
+  <target>Appeler un webhook</target>
+</trans-unit>
+<trans-unit id="se50a515b340e64e3">
+  <source>Send or fetch data from your own systems, then branch on the response.</source>
+  <target>Envoie ou récupère des données de vos propres systèmes, puis oriente selon la réponse.</target>
+</trans-unit>
+<trans-unit id="sd2cd7ff1d59abcb1">
+  <source>e.g. https://example.com/webhook</source>
+  <target>p. ex. https://example.com/webhook</target>
+</trans-unit>
+<trans-unit id="s2057828139371c63">
+  <source>Header name</source>
+  <target>Nom de l'en-tête</target>
+</trans-unit>
+<trans-unit id="s1368f7d24e6c0e91">
+  <source>Header value</source>
+  <target>Valeur de l'en-tête</target>
+</trans-unit>
+<trans-unit id="se23d323f7d2f9a35">
+  <source>Request body content (JSON, XML, etc.)</source>
+  <target>Contenu du corps de la requête (JSON, XML, etc.)</target>
+</trans-unit>
+<trans-unit id="s0e1f8cf230dfe7a9">
+  <source>Headers</source>
+  <target>En-têtes</target>
+</trans-unit>
+<trans-unit id="sf7dbe8a7c839a675">
+  <source>Body</source>
+  <target>Corps</target>
+</trans-unit>
+<trans-unit id="s821f966ca0c43ce4">
+  <source>Make Recording</source>
+  <target>Enregistrer l'appelant</target>
+</trans-unit>
+<trans-unit id="s00a40016bdd4cff8">
+  <source>Capture the caller's voice, like a voicemail or a spoken answer.</source>
+  <target>Enregistre la voix de l'appelant, comme un message vocal ou une réponse orale.</target>
+</trans-unit>
+<trans-unit id="se8f67fe5e6611b13">
+  <source>Redirect Call</source>
+  <target>Rediriger l'appel</target>
+</trans-unit>
+<trans-unit id="s60328e2af6d8440f">
+  <source>Connect the caller to another number, then branch on how it went.</source>
+  <target>Met l'appelant en relation avec un autre numéro, puis oriente selon le résultat.</target>
+</trans-unit>
+<trans-unit id="s871b1fe6d1846958">
+  <source>Phone Number</source>
+  <target>Numéro de téléphone</target>
+</trans-unit>
+<trans-unit id="s6f81f9bebbc095b9">
+  <source>Can include expressions, e.g. `@fields.phone`.</source>
+  <target>Peut inclure des expressions, p. ex. `@fields.phone`.</target>
+</trans-unit>
+<trans-unit id="s162e917345aae7ac">
+  <source>Dial Limit (seconds)</source>
+  <target>Limite de numérotation (secondes)</target>
+</trans-unit>
+<trans-unit id="s3458d58fad2e9def">
+  <source>Defaults to 60 seconds.</source>
+  <target>60 secondes par défaut.</target>
+</trans-unit>
+<trans-unit id="s8b4697d46ee6ded6">
+  <source>Call Limit (seconds)</source>
+  <target>Limite d'appel (secondes)</target>
+</trans-unit>
+<trans-unit id="se2520e81067a5ab5">
+  <source>Defaults to two hours.</source>
+  <target>Deux heures par défaut.</target>
+</trans-unit>
+<trans-unit id="s67a449e564ea89f7">
+  <source>Wait for Digits</source>
+  <target>Attendre des chiffres</target>
+</trans-unit>
+<trans-unit id="s67f7c8fbc42c6d18">
+  <source>Collect a number from the keypad, like a PIN or account number.</source>
+  <target>Recueille un numéro saisi au clavier, comme un code PIN ou un numéro de compte.</target>
+</trans-unit>
+<trans-unit id="s3cae02540567d214">
+  <source>Rules match against all digits pressed by the caller followed by the # sign.</source>
+  <target>Les règles s'appliquent à tous les chiffres saisis par l'appelant, suivis du signe #.</target>
+</trans-unit>
+<trans-unit id="sc7b33524a2ba6ed9">
+  <source>Offer keypad options, like "press 1 for sales", and branch on the choice.</source>
+  <target>Propose des options au clavier, comme « appuyez sur 1 pour les ventes », et oriente selon le choix.</target>
+</trans-unit>
+<trans-unit id="s8734d3112c508504">
+  <source>1 minute</source>
+  <target>1 minute</target>
+</trans-unit>
+<trans-unit id="se022bfbf21a62ea4">
+  <source>2 minutes</source>
+  <target>2 minutes</target>
+</trans-unit>
+<trans-unit id="s4fe4be083a6a7b13">
+  <source>3 minutes</source>
+  <target>3 minutes</target>
+</trans-unit>
+<trans-unit id="s2abc882faee7cc32">
+  <source>4 minutes</source>
+  <target>4 minutes</target>
+</trans-unit>
+<trans-unit id="sf40cb1ac8887e1a1">
+  <source>5 minutes</source>
+  <target>5 minutes</target>
+</trans-unit>
+<trans-unit id="s36f5d5123da1d24d">
+  <source>10 minutes</source>
+  <target>10 minutes</target>
+</trans-unit>
+<trans-unit id="s2a46c7c5730014aa">
+  <source>15 minutes</source>
+  <target>15 minutes</target>
+</trans-unit>
+<trans-unit id="s801744c4d83f671f">
+  <source>30 minutes</source>
+  <target>30 minutes</target>
+</trans-unit>
+<trans-unit id="s9899f07ee811b5ca">
+  <source>1 hour</source>
+  <target>1 heure</target>
+</trans-unit>
+<trans-unit id="s543610c88aecac7e">
+  <source>2 hours</source>
+  <target>2 heures</target>
+</trans-unit>
+<trans-unit id="sb9088c37d74185b5">
+  <source>3 hours</source>
+  <target>3 heures</target>
+</trans-unit>
+<trans-unit id="s1741ba7f5b595722">
+  <source>6 hours</source>
+  <target>6 heures</target>
+</trans-unit>
+<trans-unit id="sa6ab28c69299397d">
+  <source>12 hours</source>
+  <target>12 heures</target>
+</trans-unit>
+<trans-unit id="s00eb83e9b1bd2c4b">
+  <source>18 hours</source>
+  <target>18 heures</target>
+</trans-unit>
+<trans-unit id="sd73e89fb5ca7534e">
+  <source>1 day</source>
+  <target>1 jour</target>
+</trans-unit>
+<trans-unit id="sbef3027f2aba42c8">
+  <source>2 days</source>
+  <target>2 jours</target>
+</trans-unit>
+<trans-unit id="sf33721989eec7cc5">
+  <source>3 days</source>
+  <target>3 jours</target>
+</trans-unit>
+<trans-unit id="sd8bbc6ae6b1e90b8">
+  <source>1 week</source>
+  <target>1 semaine</target>
+</trans-unit>
+<trans-unit id="s03fef1953299d3d5">
+  <source>Sort the contact's reply into categories, with a timeout if they go quiet.</source>
+  <target>Classe la réponse du contact en catégories, avec un délai s'il ne répond pas.</target>
+</trans-unit>
+<trans-unit id="sf68cf6caa11e257d">
+  <source>If the message from the contact...</source>
+  <target>Si le message du contact...</target>
+</trans-unit>
+<trans-unit id="s2eda8ec3492b2e2f">
+  <source>Time Limit</source>
+  <target>Délai de réponse</target>
+</trans-unit>
+<trans-unit id="sae7c643f5f2e8c24">
+  <source>has any of the words</source>
+  <target>contient l'un des mots</target>
+</trans-unit>
+<trans-unit id="s00c611654a8bd41f">
+  <source>has all of the words</source>
+  <target>contient tous les mots</target>
+</trans-unit>
+<trans-unit id="sec7f53ac6d9501f5">
+  <source>has the phrase</source>
+  <target>contient l'expression</target>
+</trans-unit>
+<trans-unit id="s071468637290d625">
+  <source>has only the phrase</source>
+  <target>contient uniquement l'expression</target>
+</trans-unit>
+<trans-unit id="se7ddfefc8458f740">
+  <source>has some text</source>
+  <target>contient du texte</target>
+</trans-unit>
+<trans-unit id="s19a55b0b2aff8cc9">
+  <source>has a number</source>
+  <target>contient un nombre</target>
+</trans-unit>
+<trans-unit id="s478113abed321145">
+  <source>has a number between</source>
+  <target>contient un nombre entre</target>
+</trans-unit>
+<trans-unit id="sa3188e126228c690">
+  <source>has a number below</source>
+  <target>contient un nombre inférieur à</target>
+</trans-unit>
+<trans-unit id="s6552b3de6fbc8e32">
+  <source>has a number at or below</source>
+  <target>contient un nombre inférieur ou égal à</target>
+</trans-unit>
+<trans-unit id="s7f70f008b771c50e">
+  <source>has a number equal to</source>
+  <target>contient un nombre égal à</target>
+</trans-unit>
+<trans-unit id="se4444d571c85e18a">
+  <source>has a number at or above</source>
+  <target>contient un nombre supérieur ou égal à</target>
+</trans-unit>
+<trans-unit id="s1d902fff153e7070">
+  <source>has a number above</source>
+  <target>contient un nombre supérieur à</target>
+</trans-unit>
+<trans-unit id="sf483a37658ab192c">
+  <source>has a date</source>
+  <target>contient une date</target>
+</trans-unit>
+<trans-unit id="s28dc80ba7d5e2e1f">
+  <source>has a date before</source>
+  <target>contient une date antérieure à</target>
+</trans-unit>
+<trans-unit id="s292c47fdb690f13d">
+  <source>has a date equal to</source>
+  <target>contient une date égale à</target>
+</trans-unit>
+<trans-unit id="sbcda596fd6df180e">
+  <source>has a date after</source>
+  <target>contient une date postérieure à</target>
+</trans-unit>
+<trans-unit id="sbc9cdeed6fe7d311">
+  <source>has a time</source>
+  <target>contient une heure</target>
+</trans-unit>
+<trans-unit id="sce2f1991208e574d">
+  <source>has a phone number</source>
+  <target>contient un numéro de téléphone</target>
+</trans-unit>
+<trans-unit id="s093abc680508fb02">
+  <source>has an email</source>
+  <target>contient une adresse e-mail</target>
+</trans-unit>
+<trans-unit id="sdcb8af1440d568fa">
+  <source>has state</source>
+  <target>contient un État</target>
+</trans-unit>
+<trans-unit id="s770302ae21782bbb">
+  <source>has district</source>
+  <target>contient un district</target>
+</trans-unit>
+<trans-unit id="s675fea661bd94c47">
+  <source>has ward</source>
+  <target>contient un quartier</target>
+</trans-unit>
+<trans-unit id="s621e0559b97b24a4">
+  <source>is in the group</source>
+  <target>est dans le groupe</target>
+</trans-unit>
+<trans-unit id="saaeea0fe85e41080">
+  <source>has the category</source>
+  <target>a la catégorie</target>
+</trans-unit>
+<trans-unit id="s786ed22bc2fc12c0">
+  <source>has an error</source>
+  <target>contient une erreur</target>
+</trans-unit>
+<trans-unit id="s9be5daa6ec483891">
+  <source>is not empty</source>
+  <target>n'est pas vide</target>
+</trans-unit>
+<trans-unit id="s579643ebbd9d5655">
+  <source>matches regex</source>
+  <target>correspond à l'expression régulière</target>
+</trans-unit>
+<trans-unit id="s3885447847c7efbc">
+  <source>Send Message</source>
+  <target>Envoyer un message</target>
+</trans-unit>
+<trans-unit id="sc79f4cf72b8847d6">
+  <source>Wait for Response</source>
+  <target>Attendre une réponse</target>
+</trans-unit>
+<trans-unit id="sb5383491a5412157">
+  <source>Say Message</source>
+  <target>Dire un message</target>
+</trans-unit>
+<trans-unit id="s5059f0db260f9ab2">
+  <source>Wait for Menu</source>
+  <target>Attendre un choix de menu</target>
+</trans-unit>
+<trans-unit id="s9c3b8b74ed22b9e0">
+  <source>Update Contact</source>
+  <target>Mettre à jour le contact</target>
+</trans-unit>
+<trans-unit id="sf849832948714cc7">
+  <source>Actions that send messages or content to contacts</source>
+  <target>Actions qui envoient des messages ou du contenu aux contacts</target>
+</trans-unit>
+<trans-unit id="s13399c8d6d9d1628">
+  <source>Actions that update contact information</source>
+  <target>Actions qui mettent à jour les informations du contact</target>
+</trans-unit>
+<trans-unit id="s281d3f2e6e5d7f76">
+  <source>Actions that save or store data</source>
+  <target>Actions qui enregistrent ou stockent des données</target>
+</trans-unit>
+<trans-unit id="sf55d634dcc743595">
+  <source>Services</source>
+  <target>Services</target>
+</trans-unit>
+<trans-unit id="s08efc85083790516">
+  <source>Call external services and APIs</source>
+  <target>Appelle des services et des API externes</target>
+</trans-unit>
+<trans-unit id="sdb884f38f61d6ce4">
+  <source>Other People</source>
+  <target>Autres personnes</target>
+</trans-unit>
+<trans-unit id="s94596910f27f54d3">
+  <source>Actions that apply to others instead of the contact</source>
+  <target>Actions qui s'appliquent à d'autres personnes plutôt qu'au contact</target>
+</trans-unit>
+<trans-unit id="sfa8636a926e6a68f">
+  <source>Actions that trigger other behavior</source>
+  <target>Actions qui déclenchent d'autres comportements</target>
+</trans-unit>
+<trans-unit id="s890ea6022d96ab80">
+  <source>Wait</source>
+  <target>Attendre</target>
+</trans-unit>
+<trans-unit id="sb06111de0c09fcaf">
+  <source>Wait for user and split on their response</source>
+  <target>Attend le contact et divise selon sa réponse</target>
+</trans-unit>
+<trans-unit id="s1c3461f13244ede3">
+  <source>Split</source>
+  <target>Diviser</target>
+</trans-unit>
+<trans-unit id="s98cd4f1546a12ebe">
+  <source>Split the flow based on conditions</source>
+  <target>Divise le flux selon des conditions</target>
+</trans-unit>
+<trans-unit id="s125083191daf6f61">
+  <source>low</source>
+  <target>faible</target>
+  <note from="lit-localize">A confidence level in "Require {confidence} confidence or higher"</note>
+</trans-unit>
+<trans-unit id="sc76a095e1ffa22b6">
+  <source>medium</source>
+  <target>moyenne</target>
+  <note from="lit-localize">A confidence level in "Require {confidence} confidence or higher"</note>
+</trans-unit>
+<trans-unit id="s7360eecc9b38343d">
+  <source>high</source>
+  <target>élevée</target>
+  <note from="lit-localize">A confidence level in "Require {confidence} confidence or higher"</note>
+</trans-unit>
+<trans-unit id="h7a01d878f9dce65b">
+  <source>Set <x id="0" equiv-text="&lt;strong&gt;${action.field.name}&lt;/strong&gt;"/> to <x id="1" equiv-text="${value}"/></source>
+  <target>Définir <x id="0" equiv-text="&lt;strong&gt;${action.field.name}&lt;/strong&gt;"/> sur <x id="1" equiv-text="${value}"/></target>
+</trans-unit>
+<trans-unit id="s5898d8dbeded12e8">
+  <source><x id="0" equiv-text="${notification.user.email}"/> joined your workspace</source>
+  <target><x id="0" equiv-text="${notification.user.email}"/> a rejoint votre espace de travail</target>
+</trans-unit>
+<trans-unit id="s47bd157f69749a06">
+  <source>Social &amp; Chat</source>
+  <target>Réseaux sociaux et chat</target>
+</trans-unit>
+<trans-unit id="s3d9975b514e752a2">
+  <source>SMS &amp; Voice</source>
+  <target>SMS et voix</target>
+</trans-unit>
+<trans-unit id="sf706eaac61c7e1ad">
+  <source>Developer</source>
+  <target>Développeur</target>
+</trans-unit>
+<trans-unit id="s026cd475c128c50c">
+  <source>Something went wrong adding this channel. Check what you entered and try again.</source>
+  <target>Une erreur s'est produite lors de l'ajout de ce canal. Vérifiez ce que vous avez saisi et réessayez.</target>
+</trans-unit>
+<trans-unit id="sf993bb199fefbe04">
+  <source>All</source>
+  <target>Tous</target>
+</trans-unit>
+<trans-unit id="s12f6b3b9aa6fe76c">
+  <source>Recommended</source>
+  <target>Recommandés</target>
+</trans-unit>
+<trans-unit id="s0c059167793d7c1f">
+  <source>Search channel types</source>
+  <target>Rechercher des types de canaux</target>
+</trans-unit>
+<trans-unit id="s922311ba10e32f77">
+  <source>Show other regions</source>
+  <target>Afficher les autres régions</target>
+</trans-unit>
+<trans-unit id="s0083987f77e11ffc">
+  <source>No channel types match your search</source>
+  <target>Aucun type de canal ne correspond à votre recherche</target>
+</trans-unit>
+<trans-unit id="s92728429d85f2d85">
+  <source>Which channel should I use?</source>
+  <target>Quel canal dois-je utiliser ?</target>
+</trans-unit>
+<trans-unit id="s51afd187717357d9">
+  <source>Back to channel types</source>
+  <target>Retour aux types de canaux</target>
+</trans-unit>
+<trans-unit id="s95102d3115310e52">
+  <source>Setup guide</source>
+  <target>Guide de configuration</target>
+</trans-unit>
+<trans-unit id="sd9692cb22f91badd">
+  <source>This channel type could not be loaded. Try again later.</source>
+  <target>Ce type de canal n'a pas pu être chargé. Réessayez plus tard.</target>
+</trans-unit>
+<trans-unit id="s8738803a5194549f">
+  <source>Add Channel</source>
+  <target>Ajouter un canal</target>
+</trans-unit>
+<trans-unit id="s81ecf2d4386b8e84">
+  <source>Continue</source>
+  <target>Continuer</target>
+</trans-unit>
+<trans-unit id="s4cd6a179bc317596">
+  <source>Channel added</source>
+  <target>Canal ajouté</target>
+</trans-unit>
+<trans-unit id="sbf3d053b3ba010c8">
+  <source>One more step: finish setting it up with <x id="0" equiv-text="${type.name}"/> so messages reach your workspace.</source>
+  <target>Encore une étape : terminez sa configuration sur <x id="0" equiv-text="${type.name}"/> pour que les messages parviennent à votre espace de travail.</target>
+</trans-unit>
+<trans-unit id="s7e6f64fa79cbc3fa">
+  <source>It's ready to send and receive messages.</source>
+  <target>Il est prêt à envoyer et recevoir des messages.</target>
+</trans-unit>
+<trans-unit id="sb718fbf789a9f5c9">
+  <source>Later</source>
+  <target>Plus tard</target>
+</trans-unit>
+<trans-unit id="s43ddfdf34a82caa3">
+  <source>Finish setup</source>
+  <target>Terminer la configuration</target>
+</trans-unit>
+<trans-unit id="s6806df29d3e16c43">
+  <source>View channel</source>
+  <target>Voir le canal</target>
+</trans-unit>
+<trans-unit id="s0379fc73608ab971">
+  <source>Done</source>
+  <target>Terminé</target>
+</trans-unit>
+<trans-unit id="s1aa7c8552e83850a">
+  <source>New Channel</source>
+  <target>Nouveau canal</target>
+</trans-unit>
+<trans-unit id="se332c443d3b35c03">
+  <source>Compared with the <x id="0" equiv-text="${length}"/> days before</source>
+  <target>Par rapport aux <x id="0" equiv-text="${length}"/> jours précédents</target>
+</trans-unit>
+<trans-unit id="s062002b7b2d8a217">
+  <source>Days shown</source>
+  <target>Jours affichés</target>
+</trans-unit>
+<trans-unit id="s9976b5befb314c64">
+  <source><x id="0" equiv-text="${length}"/> days</source>
+  <target><x id="0" equiv-text="${length}"/> jours</target>
+</trans-unit>
+<trans-unit id="s98c67cd0c5e7229c">
+  <source>Something went wrong loading this.</source>
+  <target>Une erreur s'est produite lors du chargement.</target>
+</trans-unit>
+<trans-unit id="s2ec9079b1683e40c">
+  <source>Something went wrong submitting this.</source>
+  <target>Une erreur s'est produite lors de l'envoi.</target>
+</trans-unit>
+<trans-unit id="sc16e00a7a8b2fde2">
+  <source>Back</source>
+  <target>Retour</target>
+</trans-unit>
+<trans-unit id="sa562b27c1b843f5e">
+  <source>No channels</source>
+  <target>Aucun canal</target>
+</trans-unit>
+<trans-unit id="s45264722940edb63">
+  <source>Search channels</source>
+  <target>Rechercher des canaux</target>
+</trans-unit>
+<trans-unit id="s752f8d9ba5e51d72">
+  <source>Received</source>
+  <target>Reçu</target>
+</trans-unit>
+<trans-unit id="s7c0f70928e0e1281">
+  <source>Last 14 days</source>
+  <target>14 derniers jours</target>
+</trans-unit>
+<trans-unit id="s77dede2335388812">
+  <source>Very slow</source>
+  <target>Très lent</target>
+</trans-unit>
+<trans-unit id="s919e1424f589c498">
+  <source>Slow</source>
+  <target>Lent</target>
+</trans-unit>
+<trans-unit id="s1c2bfccc1ee0fb25">
+  <source>Sends very slowly, so large broadcasts can take hours.</source>
+  <target>Envoie très lentement, les diffusions importantes peuvent donc prendre des heures.</target>
+</trans-unit>
+<trans-unit id="s973d417ff120e621">
+  <source>Sends slowly, so large broadcasts take longer.</source>
+  <target>Envoie lentement, les diffusions importantes prennent donc plus de temps.</target>
+</trans-unit>
+<trans-unit id="s66722bc2ea775e05">
+  <source>Disabled</source>
+  <target>Désactivé</target>
+</trans-unit>
+<trans-unit id="s28f3afffb84a0555">
+  <source>No logs</source>
+  <target>Aucun journal</target>
+</trans-unit>
+<trans-unit id="s5f343a43e7ea9f91">
+  <source>Error</source>
+  <target>Erreur</target>
+</trans-unit>
+<trans-unit id="s091d3d07b5b3076f">
+  <source>OK</source>
+  <target>OK</target>
+</trans-unit>
+<trans-unit id="sbc2051fdba03c6f0">
+  <source>Failed after <x id="0" equiv-text="${ms}"/> ms</source>
+  <target>Échec après <x id="0" equiv-text="${ms}"/> ms</target>
+</trans-unit>
+<trans-unit id="sdc72796eefa91058">
+  <source>Took <x id="0" equiv-text="${ms}"/> ms</source>
+  <target>A pris <x id="0" equiv-text="${ms}"/> ms</target>
+</trans-unit>
+<trans-unit id="s215ad519258e9d97">
+  <source>now</source>
+  <target>maintenant</target>
+</trans-unit>
+<trans-unit id="scb6a9c1a1757adbc">
+  <source>You</source>
+  <target>Vous</target>
+</trans-unit>
+<trans-unit id="s07f4431917564077">
+  <source>min</source>
+  <target>min</target>
+</trans-unit>
+<trans-unit id="sda4e07a2a78ec6cc">
+  <source>mins</source>
+  <target>min</target>
+</trans-unit>
+<trans-unit id="s90de00f3ed97da8e">
+  <source>Channel log</source>
+  <target>Journal du canal</target>
+</trans-unit>
+<trans-unit id="sd923f95605fed7b2">
+  <source>Expired</source>
+  <target>Expiré</target>
+</trans-unit>
+<trans-unit id="sefa828f161089a05">
+  <source>Resolved</source>
+  <target>Résolu</target>
+</trans-unit>
+<trans-unit id="s6f0051e23edafc17">
+  <source>Your workspace was restricted, please contact support for assistance.</source>
+  <target>Votre espace de travail a été restreint, veuillez contacter l'assistance pour obtenir de l'aide.</target>
+</trans-unit>
+<trans-unit id="s8a49b21a2c9c0022">
+  <source>Unassigned</source>
+  <target>Non assigné</target>
+</trans-unit>
+<trans-unit id="sd92f50233df5a438">
+  <source>Reopen</source>
+  <target>Rouvrir</target>
+</trans-unit>
+<trans-unit id="s3a399d7ab592163d">
+  <source>Start flow</source>
+  <target>Démarrer un flux</target>
+</trans-unit>
+<trans-unit id="sec75f123a54362a1">
+  <source>Export results</source>
+  <target>Exporter les résultats</target>
+</trans-unit>
+<trans-unit id="s5590dbf7e425789d">
+  <source>Label</source>
+  <target>Étiqueter</target>
+</trans-unit>
+<trans-unit id="sa0ca791d0f13f0e5">
+  <source>Archive</source>
+  <target>Archiver</target>
+</trans-unit>
+<trans-unit id="s5fef70747e3bb978">
+  <source>No models</source>
+  <target>Aucun modèle</target>
+</trans-unit>
+<trans-unit id="sc630ac44b30e00a1">
+  <source>Usages</source>
+  <target>Utilisations</target>
+</trans-unit>
+<trans-unit id="s765b1489d4d2c442">
+  <source><x id="0" equiv-text="${count}"/> use</source>
+  <target><x id="0" equiv-text="${count}"/> utilisation</target>
+</trans-unit>
+<trans-unit id="sef881734a2235f43">
+  <source><x id="0" equiv-text="${count}"/> uses</source>
+  <target><x id="0" equiv-text="${count}"/> utilisations</target>
 </trans-unit>
 </body>
 </file>

@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from unittest.mock import call
+from unittest.mock import call, patch
 
 from django.core import mail
 from django.urls import reverse
@@ -8,21 +8,22 @@ from django.utils import timezone
 from temba.contacts.models import ContactExport, ContactImport
 from temba.flows.models import ResultsExport
 from temba.msgs.models import MessageExport, MsgFolder
-from temba.notifications.incidents.builtin import (
-    ChannelDisconnectedIncidentType,
-    ChannelTemplatesFailedIncidentType,
-    OrgFlaggedIncidentType,
-)
-from temba.notifications.models import Notification
+from temba.notifications.incidents.builtin import ChannelDisconnectedIncidentType, ChannelOutdatedAppIncidentType
+from temba.notifications.models import Incident, Notification
 from temba.notifications.tasks import send_notification_emails, trim_notifications
 from temba.notifications.types.builtin import ExportFinishedNotificationType, InvitationAcceptedNotificationType
-from temba.orgs.models import Invitation, ItemCount, OrgRole
+from temba.orgs.models import Invitation, ItemCount, OrgMembership, OrgRole
 from temba.tests import TembaTest, matchers
 from temba.tests.mailroom import mock_mailroom
 from temba.tickets.models import TicketExport
 
 
 class NotificationTest(TembaTest):
+    def outdated_app(self, channel):
+        return Incident.get_or_create(
+            channel.org, ChannelOutdatedAppIncidentType.slug, scope=str(channel.id), channel=channel
+        )
+
     def assert_notifications(self, *, after=None, expected_json, expected_target, expected_users, email):
         notifications = Notification.objects.all()
         if after:
@@ -136,6 +137,44 @@ class NotificationTest(TembaTest):
         self.assertEqual(0, len(mail.outbox))
         notification.refresh_from_db()
         self.assertEqual(Notification.EMAIL_STATUS_NONE, notification.email_status)
+
+    def test_unregistered_types(self):
+        incident = Incident.objects.create(org=self.org, incident_type="foo:gone", scope="")
+        notification1 = Notification.objects.create(
+            org=self.org,
+            notification_type="incident:started",
+            scope=str(incident.id),
+            user=self.admin,
+            medium=Notification.MEDIUM_UI + Notification.MEDIUM_EMAIL,
+            email_status=Notification.EMAIL_STATUS_PENDING,
+            incident=incident,
+        )
+        notification2 = Notification.objects.create(
+            org=self.org,
+            notification_type="foo:gone",
+            scope="",
+            user=self.admin,
+            medium=Notification.MEDIUM_UI + Notification.MEDIUM_EMAIL,
+            email_status=Notification.EMAIL_STATUS_PENDING,
+        )
+        ExportFinishedNotificationType.create(ContactExport.create(self.org, self.admin))
+        notification3 = self.admin.notifications.get(notification_type="export:finished")
+
+        self.assertEqual([notification3], list(Notification.objects.registered()))
+
+        # they can't be read
+        self.login(self.admin)
+        response = self.client.get(reverse("notifications.notification_read", args=[notification1.id]))
+        self.assertEqual(404, response.status_code)
+
+        # or emailed, and are no longer pending
+        self.assertEqual({"sent": 1, "errored": 0}, send_notification_emails())
+        self.assertEqual(1, len(mail.outbox))
+
+        notification1.refresh_from_db()
+        notification2.refresh_from_db()
+        self.assertEqual(Notification.EMAIL_STATUS_NONE, notification1.email_status)
+        self.assertEqual(Notification.EMAIL_STATUS_NONE, notification2.email_status)
 
     def test_message_export_finished(self):
         export = MessageExport.create(
@@ -298,41 +337,11 @@ class NotificationTest(TembaTest):
             email=False,
         )
 
-    def test_channel_templates_failed(self):
-        self.org.add_user(self.editor, OrgRole.ADMINISTRATOR)  # upgrade editor to administrator
-
-        ChannelTemplatesFailedIncidentType.get_or_create(channel=self.channel)
-
-        self.assert_notifications(
-            expected_json={
-                "type": "incident:started",
-                "created_on": matchers.ISODatetime(),
-                "is_seen": False,
-                "incident": {
-                    "type": "channel:templates_failed",
-                    "started_on": matchers.ISODatetime(),
-                    "ended_on": None,
-                },
-            },
-            expected_target=f"/channels/channel/read/{self.channel.uuid}/",
-            expected_users={self.editor, self.admin},
-            email=True,
-        )
-
-        send_notification_emails()
-
-        self.assertEqual(2, len(mail.outbox))
-        self.assertEqual("[Nyaruka] Incident: WhatsApp Templates Sync Failed", mail.outbox[0].subject)
-        self.assertEqual("[Nyaruka] Incident: WhatsApp Templates Sync Failed", mail.outbox[1].subject)
-        self.assertEqual(
-            {"admin@textit.com", "editor@textit.com"},
-            set(mail.outbox[0].recipients()).union(mail.outbox[1].recipients()),
-        )
-
+    @patch.object(ChannelOutdatedAppIncidentType, "email_required", True)
     def test_incident_started(self):
         self.org.add_user(self.editor, OrgRole.ADMINISTRATOR)  # upgrade editor to administrator
 
-        OrgFlaggedIncidentType.get_or_create(self.org)
+        self.outdated_app(self.channel)
 
         self.assert_notifications(
             expected_json={
@@ -340,7 +349,7 @@ class NotificationTest(TembaTest):
                 "created_on": matchers.ISODatetime(),
                 "is_seen": False,
                 "incident": {
-                    "type": "org:flagged",
+                    "type": "channel:outdated_app",
                     "started_on": matchers.ISODatetime(),
                     "ended_on": None,
                 },
@@ -353,11 +362,186 @@ class NotificationTest(TembaTest):
         send_notification_emails()
 
         self.assertEqual(2, len(mail.outbox))
-        self.assertEqual("[Nyaruka] Incident: Workspace Flagged", mail.outbox[0].subject)
-        self.assertEqual("[Nyaruka] Incident: Workspace Flagged", mail.outbox[1].subject)
+        self.assertEqual("[Nyaruka] Incident: Channel Android App Outdated", mail.outbox[0].subject)
+        self.assertEqual("[Nyaruka] Incident: Channel Android App Outdated", mail.outbox[1].subject)
+        self.assertIn("appears to be still running an old version of the client app", mail.outbox[0].body)
 
         recipients = set(mail.outbox[0].recipients()).union(mail.outbox[1].recipients())
         self.assertEqual({self.admin.email, self.editor.email}, recipients)
+
+    @patch.object(ChannelOutdatedAppIncidentType, "email_required", True)
+    def test_email_notifications_disabled(self):
+        self.org.add_user(self.editor, OrgRole.ADMINISTRATOR)  # upgrade editor to administrator
+        OrgMembership.objects.filter(org=self.org, user=self.admin).update(email_notifications=False)
+
+        # an opted out user still gets the notification in the UI, just not the email
+        export = ContactExport.create(self.org, self.admin)
+        ExportFinishedNotificationType.create(export)
+
+        notification = self.admin.notifications.get(export=export)
+        self.assertFalse(notification.is_seen)
+        self.assertEqual(Notification.EMAIL_STATUS_NONE, notification.email_status)
+
+        # and doesn't get emailed about most incidents...
+        ChannelDisconnectedIncidentType.get_or_create(self.channel)
+
+        send_notification_emails()
+
+        self.assertEqual(1, len(mail.outbox))
+        self.assertEqual(["editor@textit.com"], mail.outbox[0].recipients())
+
+        # but does about incidents whose emails are required
+        mail.outbox.clear()
+        self.outdated_app(self.channel)
+
+        send_notification_emails()
+
+        self.assertEqual({"admin@textit.com", "editor@textit.com"}, {r for m in mail.outbox for r in m.recipients()})
+
+        # the setting is per workspace, so they're still emailed about other workspaces
+        self.org2.add_user(self.admin, OrgRole.ADMINISTRATOR)
+        export2 = ContactExport.create(self.org2, self.admin)
+        ExportFinishedNotificationType.create(export2)
+
+        self.assertEqual(Notification.EMAIL_STATUS_PENDING, self.admin.notifications.get(export=export2).email_status)
+
+        # a staff user has no membership, so nowhere to turn emails off
+        self.assertFalse(OrgMembership.objects.filter(org=self.org, user=self.customer_support).exists())
+        export3 = ContactExport.create(self.org, self.customer_support)
+        ExportFinishedNotificationType.create(export3)
+
+        self.assertEqual(
+            Notification.EMAIL_STATUS_PENDING, self.customer_support.notifications.get(export=export3).email_status
+        )
+
+    @patch.object(ChannelOutdatedAppIncidentType, "email_required", True)
+    def test_incident_started_unverified_user(self):
+        self.org.add_user(self.editor, OrgRole.ADMINISTRATOR)  # upgrade editor to administrator
+        self.editor.set_verified(False)
+
+        # an unverified admin isn't emailed about an incident, even one whose emails are required...
+        self.outdated_app(self.channel)
+
+        self.assertEqual(
+            Notification.EMAIL_STATUS_UNVERIFIED, self.editor.notifications.get(incident__ended_on=None).email_status
+        )
+
+        send_notification_emails()
+
+        self.assertEqual([["admin@textit.com"]], [m.recipients() for m in mail.outbox])
+
+        # unless its type opts into emailing unverified addresses
+        mail.outbox.clear()
+        ChannelOutdatedAppIncidentType.end_ongoing(self.org)
+
+        with patch.object(ChannelOutdatedAppIncidentType, "email_unverified", True):
+            self.outdated_app(self.channel)
+
+        send_notification_emails()
+
+        self.assertEqual({"admin@textit.com", "editor@textit.com"}, {r for m in mail.outbox for r in m.recipients()})
+
+        # which still doesn't override a user's opt-out for types whose emails aren't required
+        mail.outbox.clear()
+        OrgMembership.objects.filter(org=self.org, user=self.editor).update(email_notifications=False)
+
+        with patch.object(ChannelDisconnectedIncidentType, "email_unverified", True):
+            ChannelDisconnectedIncidentType.get_or_create(self.channel)
+
+        send_notification_emails()
+
+        self.assertEqual([["admin@textit.com"]], [m.recipients() for m in mail.outbox])
+
+    @patch.object(ChannelOutdatedAppIncidentType, "email_required", True)
+    def test_unsubscribe_link(self):
+        self.org.add_user(self.editor, OrgRole.ADMINISTRATOR)  # upgrade editor to administrator
+
+        export = ContactExport.create(self.org, self.admin)
+        ExportFinishedNotificationType.create(export)
+
+        send_notification_emails()
+
+        self.assertEqual(1, len(mail.outbox))
+        email = mail.outbox[0]
+        unsubscribe_url = self.admin.notifications.get(export=export).get_unsubscribe_url()
+
+        self.assertTrue(unsubscribe_url.startswith("https://app.rapidpro.io/notification/unsubscribe/"))
+        self.assertEqual(f"<{unsubscribe_url}>", email.extra_headers["List-Unsubscribe"])
+        self.assertEqual("List-Unsubscribe=One-Click", email.extra_headers["List-Unsubscribe-Post"])
+        self.assertIn(
+            "You're receiving this email because you're a member of the Nyaruka workspace. If you no longer want "
+            f"notification emails from this workspace, you can unsubscribe here: {unsubscribe_url}",
+            email.body,
+        )
+        self.assertIn("you're a member of the <b>Nyaruka</b> workspace.", email.alternatives[0][0])
+        self.assertIn(f'<a href="{unsubscribe_url}" style="color: inherit">unsubscribe</a>', email.alternatives[0][0])
+        self.assertNotIn("This email was generated", email.alternatives[0][0])
+
+        # and the token in it identifies the membership
+        token = unsubscribe_url.rstrip("/").split("/")[-1]
+        self.assertEqual(
+            OrgMembership.objects.get(org=self.org, user=self.admin), Notification.from_unsubscribe_token(token)
+        )
+        self.assertIsNone(Notification.from_unsubscribe_token(token + "x"))
+        self.assertIsNone(Notification.from_unsubscribe_token("xyz"))
+
+        # emails they'd get anyway don't offer it
+        mail.outbox.clear()
+        self.outdated_app(self.channel)
+
+        send_notification_emails()
+
+        self.assertEqual(2, len(mail.outbox))
+        for email in mail.outbox:
+            self.assertNotIn("List-Unsubscribe", email.extra_headers)
+            self.assertIn("you're a member of the Nyaruka workspace.\n", email.body)
+            self.assertNotIn("/notification/unsubscribe/", email.body)
+            self.assertIn("you're a member of the <b>Nyaruka</b> workspace.", email.alternatives[0][0])
+            self.assertNotIn("unsubscribe", email.alternatives[0][0])
+            self.assertNotIn("This email was generated", email.alternatives[0][0])
+
+        # nor do emails to users without a membership
+        export2 = ContactExport.create(self.org, self.customer_support)
+        ExportFinishedNotificationType.create(export2)
+
+        self.assertIsNone(self.customer_support.notifications.get(export=export2).get_unsubscribe_url())
+
+        mail.outbox.clear()
+        send_notification_emails()
+
+        self.assertEqual(1, len(mail.outbox))
+        self.assertIn("you have access to the Nyaruka workspace.\n", mail.outbox[0].body)
+        self.assertIn("you have access to the <b>Nyaruka</b> workspace.", mail.outbox[0].alternatives[0][0])
+        self.assertNotIn("unsubscribe", mail.outbox[0].alternatives[0][0])
+
+    def test_email_notifications_changed(self):
+        def create():
+            Notification.create_all(
+                self.org,
+                "export:finished",
+                scope="123",
+                users=[self.admin],
+                medium=Notification.MEDIUM_UI + Notification.MEDIUM_EMAIL,
+            )
+
+        create()
+
+        notification = self.admin.notifications.get()
+        self.assertEqual(Notification.EMAIL_STATUS_PENDING, notification.email_status)
+
+        # turning emails off while that notification is unseen reuses it rather than creating another
+        OrgMembership.objects.filter(org=self.org, user=self.admin).update(email_notifications=False)
+        create()
+
+        self.assertEqual([notification], list(self.admin.notifications.all()))
+
+        # and likewise turning them back on
+        notification.email_status = Notification.EMAIL_STATUS_NONE
+        notification.save(update_fields=("email_status",))
+        OrgMembership.objects.filter(org=self.org, user=self.admin).update(email_notifications=True)
+        create()
+
+        self.assertEqual([notification], list(self.admin.notifications.all()))
 
     def test_invitation_accepted(self):
         invitation = Invitation.create(self.org, self.admin, "bob@textit.com", OrgRole.ADMINISTRATOR)
@@ -370,9 +554,10 @@ class NotificationTest(TembaTest):
             expected_json={
                 "type": "invitation:accepted",
                 "created_on": matchers.ISODatetime(),
-                "is_seen": True,
+                "is_seen": False,
+                "user": {"email": "bob@textit.com"},
             },
-            expected_target=None,
+            expected_target="/user/",
             expected_users={self.admin},
             email=True,
         )
@@ -403,20 +588,33 @@ class NotificationTest(TembaTest):
             mr_mocks.calls["notification_publish"],
         )
 
-        # email-only notifications are never published (no UI medium, nothing to deliver live)
+        # a user joining is published to the workspace's other admins
         invitation = Invitation.create(self.org, self.admin, "bob@textit.com", OrgRole.ADMINISTRATOR)
         user = self.create_user("bob@textit.com")
 
         with self.captureOnCommitCallbacks(execute=True):
             InvitationAcceptedNotificationType.create(invitation, user)
 
-        self.assertEqual(1, len(mr_mocks.calls["notification_publish"]))
+        notification = self.admin.notifications.get(notification_type="invitation:accepted")
+        self.assertEqual(
+            call(self.org, [{"user_uuid": str(self.admin.uuid), "data": notification.as_json()}]),
+            mr_mocks.calls["notification_publish"][1],
+        )
+        self.assertEqual({"email": "bob@textit.com"}, notification.as_json()["user"])
+
+        # email-only notifications are never published (no UI medium, nothing to deliver live)
+        with self.captureOnCommitCallbacks(execute=True):
+            Notification.create_all(
+                self.org, "export:finished", scope="email-only", users=[self.admin], medium=Notification.MEDIUM_EMAIL
+            )
+
+        self.assertEqual(2, len(mr_mocks.calls["notification_publish"]))
 
         # a duplicate (already-unseen) notification isn't re-created, so nothing new is published
         with self.captureOnCommitCallbacks(execute=True):
             ExportFinishedNotificationType.create(export)
 
-        self.assertEqual(1, len(mr_mocks.calls["notification_publish"]))
+        self.assertEqual(2, len(mr_mocks.calls["notification_publish"]))
 
         # publishing is best-effort: a mailroom failure is logged, not raised, and the notification is still created
         export2 = ContactExport.create(self.org, self.editor)
@@ -557,13 +755,11 @@ class NotificationTest(TembaTest):
         assert_count(self.org2, self.editor, 1)
 
     def test_trim_task(self):
-        self.org.suspend()
-        self.org.unsuspend()
+        ChannelDisconnectedIncidentType.get_or_create(self.channel).end()
 
         notification1 = self.admin.notifications.order_by("id").last()
 
-        self.org.suspend()
-        self.org.unsuspend()
+        ChannelDisconnectedIncidentType.get_or_create(self.channel).end()
 
         notification2 = self.admin.notifications.order_by("id").last()
 

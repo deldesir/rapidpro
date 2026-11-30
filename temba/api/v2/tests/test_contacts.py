@@ -7,6 +7,7 @@ from django.utils import timezone
 from temba import mailroom
 from temba.api.v2.serializers import format_datetime
 from temba.contacts.models import Contact, ContactField, ContactGroup
+from temba.orgs.models import Org
 
 from . import APITest
 
@@ -50,10 +51,10 @@ class ContactsEndpointTest(APITest):
         survey = self.create_flow("Survey")
         contact4.modified_on = timezone.now()
         contact4.last_seen_on = datetime(2020, 8, 12, 13, 30, 45, 123456, tzone.utc)
-        contact4.current_flow = survey
+        contact4.current_flow_uuid = survey.uuid
         contact4.email = "don@example.com"
         contact4.email_verified_on = datetime(2020, 8, 10, 9, 15, 0, 0, tzone.utc)
-        contact4.save(update_fields=("modified_on", "last_seen_on", "current_flow", "email", "email_verified_on"))
+        contact4.save(update_fields=("modified_on", "last_seen_on", "current_flow_uuid", "email", "email_verified_on"))
 
         contact1.refresh_from_db()
         contact4.refresh_from_db()
@@ -67,7 +68,7 @@ class ContactsEndpointTest(APITest):
             endpoint_url,
             [self.editor, self.admin, self.agent],
             results=[contact4, self.joe, contact2, contact1, self.frank],
-            num_queries=self.BASE_SESSION_QUERIES + 7,
+            num_queries=self.BASE_SESSION_QUERIES + 6,
         )
         self.assertEqual(
             {
@@ -97,7 +98,7 @@ class ContactsEndpointTest(APITest):
             [self.admin],
             results=[contact4, self.joe, contact2, contact1, self.frank],
             by_token=True,
-            num_queries=self.BASE_TOKEN_QUERIES + 7,
+            num_queries=self.BASE_TOKEN_QUERIES + 6,
         )
 
         # with expanded URNs
@@ -147,7 +148,7 @@ class ContactsEndpointTest(APITest):
                 endpoint_url,
                 [self.editor, self.admin, self.agent],
                 results=[contact4, self.joe, contact2, contact1, self.frank],
-                num_queries=self.BASE_SESSION_QUERIES + 7,
+                num_queries=self.BASE_SESSION_QUERIES + 6,
             )
             self.assertEqual(
                 {
@@ -611,7 +612,7 @@ class ContactsEndpointTest(APITest):
 
         self.frank.refresh_from_db()
         response = self.assertGet(
-            frank_url, [self.editor], results=[self.frank], num_queries=self.BASE_SESSION_QUERIES + 7
+            frank_url, [self.editor], results=[self.frank], num_queries=self.BASE_SESSION_QUERIES + 6
         )
 
         # our oldest note should be number 5
@@ -775,6 +776,25 @@ class ContactsEndpointTest(APITest):
             endpoint_url + f"?uuid={self.joe.uuid}", self.editor, {"fields": {"activated_at": "el123a41"}}
         )
         self.assertIsNone(response.json()["fields"]["activated_at"])
+
+    def test_restricted_org(self):
+        endpoint_url = reverse("api.v2.contacts") + ".json"
+
+        # restricted orgs can't send but can still create and update contacts
+        self.org.restrict(Org.RESTRICTED_BILLING)
+
+        self.assertPost(endpoint_url, self.editor, {"name": "Jean", "urns": ["tel:+250783333333"]}, status=201)
+        jean = Contact.objects.get(name="Jean", is_active=True)
+
+        self.assertPost(endpoint_url + f"?uuid={jean.uuid}", self.editor, {"name": "Jean II"})
+        jean.refresh_from_db()
+        self.assertEqual("Jean II", jean.name)
+
+        # suspended orgs can't do either
+        self.org.suspend()
+
+        self.assertPost(endpoint_url, self.editor, {"name": "Bob"}, errors={"non_field_errors": Org.BLOCKER_SUSPENDED})
+        self.assertFalse(Contact.objects.filter(name="Bob").exists())
 
     def test_anonymous_org(self):
         endpoint_url = reverse("api.v2.contacts") + ".json"

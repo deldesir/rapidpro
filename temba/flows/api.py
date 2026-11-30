@@ -22,27 +22,23 @@ class FlowsEndpoint(SearchLengthMixin, ListAPIMixin, BaseEndpoint):
     serializer_class = ModelAsJsonSerializer
     pagination_class = ListPagination
 
-    # the run statuses summed for each sortable count column ("status:" scopes on FlowActivityCount)
+    # the run statuses summed for each sortable count column ("status:" scopes on FlowTally)
     SORT_STATUSES = {
         "runs": None,  # all statuses
         "ongoing": (FlowRun.STATUS_ACTIVE, FlowRun.STATUS_WAITING),
     }
 
     def derive_queryset(self):
-        # Build from Flow.objects rather than the org.flows related manager — a related manager would seed each
-        # fetched row with the in-memory org instance, which Django rejects on a GET because the org was loaded from
-        # the default database while this queryset reads from the readonly alias.
         org = self.request.org
         base = Flow.objects.filter(org=org, is_active=True)
 
         label_uuid = self.request.query_params.get("label")
         if label_uuid:
             # Validate before the lookup — an unparseable value would otherwise raise in the database's UUID
-            # coercion (500). FlowLabel.objects rather than org.flow_labels for the same readonly-alias reason as
-            # the flows queryset above.
+            # coercion (500).
             if not is_uuid(label_uuid):
                 return Flow.objects.none()
-            label = FlowLabel.objects.filter(org=org, uuid=label_uuid, is_active=True).first()
+            label = FlowLabel.objects.filter(org=org, uuid=label_uuid, deleted_on=None).first()
             if not label:
                 return Flow.objects.none()
             qs = base.filter(labels=label, is_archived=False)
@@ -65,14 +61,15 @@ class FlowsEndpoint(SearchLengthMixin, ListAPIMixin, BaseEndpoint):
         if key == "name":
             order = Lower("name").desc() if desc else Lower("name").asc()
         elif key in self.SORT_STATUSES:
-            # runs/ongoing are sums of the per-status run counts — annotate so the database can order by them
+            # runs/ongoing are sums of the per-status run tallies — annotate so the database can order by them. This
+            # only sees flushed tallies, not what's still buffered in Valkey, but that lags by seconds.
             statuses = self.SORT_STATUSES[key]
             scopes = (
-                Q(counts__scope__in=[f"status:{s}" for s in statuses])
+                Q(tallies__scope__in=[f"status:{s}" for s in statuses])
                 if statuses
-                else Q(counts__scope__startswith="status:")
+                else Q(tallies__scope__startswith="status:")
             )
-            qs = qs.annotate(sort_count=Coalesce(Sum("counts__count", filter=scopes), Value(0)))
+            qs = qs.annotate(sort_count=Coalesce(Sum("tallies__count", filter=scopes), Value(0)))
             order = "-sort_count" if desc else "sort_count"
         else:
             order = default_order
@@ -101,4 +98,4 @@ class FlowLabelsEndpoint(ListAPIMixin, BaseEndpoint):
 
     def derive_queryset(self):
         # FlowLabel.objects rather than org.flow_labels — see FlowsEndpoint.derive_queryset.
-        return FlowLabel.objects.filter(org=self.request.org, is_active=True)
+        return FlowLabel.objects.filter(org=self.request.org, deleted_on=None)

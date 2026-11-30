@@ -41,6 +41,9 @@ class BaseEndpoint(BaseAPIView):
     authentication_classes = (APISessionAuthentication,)
     permission_classes = (SSLPermission, APIPermission)
 
+    # DRF's OPTIONS metadata assumes a serializer per endpoint, which many of these don't have
+    http_method_names = ["get", "post", "put", "patch", "delete", "head"]
+
     def get_paginated_response(self, data):
         response = super().get_paginated_response(data)
 
@@ -143,6 +146,7 @@ class NotificationsEndpoint(ListAPIMixin, BaseEndpoint):
             super()
             .get_queryset()
             .filter(org=self.request.org, user=self.request.user, medium__contains=Notification.MEDIUM_UI)
+            .registered()
             .prefetch_related("contact_import", "export", "incident")
         )
 
@@ -159,18 +163,17 @@ AssetType = namedtuple("AssetType", ("id_field", "fetch", "get_name"))
 
 def _asset_by_field(model, id_field: str, **filters) -> AssetType:
     def fetch(org, values: list):
-        qs = model.objects.filter(org=org, is_active=True, **{f"{id_field}__in": values}, **filters)
+        qs = model.get_for_org(org).filter(**{f"{id_field}__in": values}, **filters)
         return qs.using("readonly").only(id_field, "name")
 
     return AssetType(id_field, fetch, lambda org, obj: obj.name)
 
 
 def _fetch_contacts(org, values: list):
-    # get_display needs id (for ref) and name, and bulk_urn_cache_initialize needs id and org, which we select related
-    # rather than let it be fetched once per contact
-    qs = Contact.objects.filter(org=org, uuid__in=values, is_active=True).only("id", "uuid", "name", "org")
-    contacts = list(qs.select_related("org").using("readonly"))
-    Contact.bulk_urn_cache_initialize(contacts, using="readonly")
+    # get_display needs id (for ref) and name
+    qs = Contact.objects.filter(org=org, uuid__in=values, is_active=True).only("id", "uuid", "name")
+    contacts = list(qs.using("readonly"))
+    Contact.bulk_urn_cache_initialize(org, contacts, using="readonly")
     return contacts
 
 

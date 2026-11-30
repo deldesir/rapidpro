@@ -620,8 +620,6 @@ GROUP_PERMISSIONS = {
         "orgs.org_update",
         "orgs.org_workspace",
         "orgs.orgimport.*",
-        "request_logs.httplog_list",
-        "request_logs.httplog_read",
         "request_logs.httplog_webhooks",
         "templates.template.*",
         "knowledge.article.*",
@@ -804,8 +802,16 @@ _default_database_config = {
 }
 
 # installs can provide a default connection and an optional read-only connection (e.g. a separate read replica) which
-# will be used for certain fetch operations
-DATABASES = {"default": _default_database_config, "readonly": _default_database_config.copy()}
+# will be used for certain fetch operations. Its transactions are read-only so that anything which writes through it
+# fails here as it would on a replica.
+DATABASES = {
+    "default": _default_database_config,
+    "readonly": {
+        **_default_database_config,
+        "OPTIONS": {**_default_database_config["OPTIONS"], "options": "-c default_transaction_read_only=on"},
+    },
+}
+DATABASE_ROUTERS = ["temba.utils.db.routers.ReadonlyRouter"]
 
 
 # -----------------------------------------------------------------------------------
@@ -850,7 +856,8 @@ CELERY_BEAT_MAX_LOOP_INTERVAL = 30  # max sleep between beat ticks - each tick r
 # be backward compatible with the previous version during a rolling deploy
 CELERY_BEAT_SCHEDULE = {
     "check-android-channels": {"task": "check_android_channels", "schedule": timedelta(seconds=300)},
-    "delete-released-orgs": {"task": "delete_released_orgs", "schedule": crontab(hour=4, minute=0)},
+    "delete-suspended-orgs": {"task": "delete_suspended_orgs", "schedule": timedelta(hours=1)},
+    "purge-deleted-orgs": {"task": "purge_deleted_orgs", "schedule": crontab(hour=4, minute=0)},
     "expire-invitations": {"task": "expire_invitations", "schedule": crontab(hour=0, minute=10)},
     "refresh-turn-whatsapp-tokens": {"task": "refresh_turn_whatsapp_tokens", "schedule": crontab(hour=6, minute=0)},
     "refresh-templates": {"task": "refresh_templates", "schedule": timedelta(hours=6)},
@@ -858,12 +865,10 @@ CELERY_BEAT_SCHEDULE = {
     "squash-group-counts": {"task": "squash_group_counts", "schedule": timedelta(seconds=60)},
     "squash-flow-counts": {"task": "squash_flow_counts", "schedule": timedelta(seconds=30)},
     "squash-item-counts": {"task": "squash_item_counts", "schedule": timedelta(seconds=30)},
-    "squash-article-counts": {"task": "squash_article_counts", "schedule": timedelta(seconds=60)},
     "squash-msg-counts": {"task": "squash_msg_counts", "schedule": timedelta(seconds=60)},
-    "trim-article-counts": {"task": "trim_article_counts", "schedule": crontab(hour=3, minute=0)},
+    "suspend-restricted-orgs": {"task": "suspend_restricted_orgs", "schedule": timedelta(hours=1)},
     "check-helpsite-domains": {"task": "check_helpsite_domains", "schedule": crontab(hour=4, minute=0)},
     "trim-channel-events": {"task": "trim_channel_events", "schedule": crontab(hour=3, minute=0)},
-    "trim-channel-sync-events": {"task": "trim_channel_sync_events", "schedule": crontab(hour=3, minute=0)},
     "trim-exports": {"task": "trim_exports", "schedule": crontab(hour=2, minute=0)},
     "trim-flow-revisions": {"task": "trim_flow_revisions", "schedule": crontab(hour=0, minute=0)},
     "trim-flow-sessions": {"task": "trim_flow_sessions", "schedule": crontab(hour=0, minute=0)},
@@ -1044,14 +1049,12 @@ ORG_LIMIT_DEFAULTS = {
 }
 
 RETENTION_PERIODS = {
-    "articlecount": timedelta(days=90),
     "channelevent": timedelta(days=90),
     "channellog": timedelta(days=7),
     "export": timedelta(days=90),
     "flowsession": timedelta(days=7),
     "httplog": timedelta(days=3),
     "notification": timedelta(days=30),
-    "syncevent": timedelta(days=7),
     "webhookevent": timedelta(hours=48),
 }
 

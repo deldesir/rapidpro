@@ -221,7 +221,7 @@ class RootView(BaseEndpoint):
                 resources.
      * **400**: The request failed due to invalid parameters. Do not retry with the same values, and the body of the
                 response will contain details.
-     * **403**: You do not have permission to access this resource.
+     * **403**: You do not have permission to access this resource, or your workspace is suspended.
      * **404**: The resource was not found (returned by `POST` and `DELETE` methods).
      * **429**: You have exceeded the rate limit for this endpoint (see below).
 
@@ -1269,13 +1269,11 @@ class ContactsEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, BaseEndpoint
 
         # use prefetch rather than select_related for foreign keys to avoid joins
         queryset = queryset.prefetch_related(
-            Prefetch("org"),
             Prefetch(
                 "groups",
                 queryset=ContactGroup.get_groups(org).only("uuid", "name", "org").order_by("id"),
                 to_attr="prefetched_groups",
             ),
-            Prefetch("current_flow"),
             Prefetch("notes", queryset=ContactNote.objects.order_by("id")),
             Prefetch("notes__created_by"),
         )
@@ -1283,7 +1281,8 @@ class ContactsEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, BaseEndpoint
         return self.filter_before_after(queryset, "modified_on")
 
     def prepare_for_serialization(self, object_list, using: str):
-        Contact.bulk_urn_cache_initialize(object_list, using=using)
+        Contact.bulk_urn_cache_initialize(self.request.org, object_list, using=using)
+        Contact.bulk_current_flow_cache_initialize(self.request.org, object_list, using=using)
 
         if str_to_bool(self.request.query_params.get("expand_urns")):
             contact_info = Contact.bulk_inspect(object_list)
@@ -2017,13 +2016,11 @@ class GroupsEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, BaseEndpoint):
 
     def perform_destroy(self, instance):
         # if there are still dependencies, give up
-        triggers = instance.triggers.filter(is_archived=False)
-        if triggers:
+        if instance.triggers.filter(is_active=True, is_archived=False).exists():
             raise InvalidQueryError("Group is being used by triggers which must be archived first.")
 
-        campaigns = instance.campaigns.filter(is_archived=False)
-        if campaigns:
-            raise InvalidQueryError("Group is being used by campaigns which must be archived first.")
+        if instance.campaigns.filter(is_active=True).exists():
+            raise InvalidQueryError("Group is being used by campaigns which must be deleted first.")
 
         instance.release(self.request.user)
 
@@ -2404,7 +2401,7 @@ class MessagesEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
         if is_uuid(label_ref):
             label_filter |= Q(uuid=label_ref)
 
-        return Label.get_active_for_org(self.request.org).filter(label_filter).first()
+        return Label.get_for_org(self.request.org).filter(label_filter).first()
 
     def derive_queryset(self):
         org = self.request.org
@@ -2965,15 +2962,14 @@ class RunsEndpoint(ListAPIMixin, BaseEndpoint):
         # use prefetch rather than select_related for foreign keys to avoid joins
         queryset = queryset.prefetch_related(
             Prefetch("flow", queryset=Flow.objects.only("uuid", "name", "base_language")),
-            Prefetch("contact", queryset=Contact.objects.only("uuid", "name", "language", "org")),
-            Prefetch("contact__org"),
+            Prefetch("contact", queryset=Contact.objects.only("uuid", "name", "language")),
             Prefetch("start", queryset=FlowStart.objects.only("uuid")),
         )
 
         return self.filter_before_after(queryset, "modified_on")
 
     def prepare_for_serialization(self, object_list, using: str):
-        Contact.bulk_urn_cache_initialize([r.contact for r in object_list], using=using)
+        Contact.bulk_urn_cache_initialize(self.request.org, [r.contact for r in object_list], using=using)
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
