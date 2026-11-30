@@ -51,6 +51,9 @@ class AirtimeTransfer(UUIDMixin, models.Model):
         """
         Gets the logs of this transfer's interactions with its provider, oldest first
         """
+        if not dynamo.is_enabled():  # nanoRP: the logs are only kept in DynamoDB
+            return []
+
         items = dynamo.MAIN.query(
             KeyConditionExpression="PK = :pk", ExpressionAttributeValues={":pk": f"att#{self.uuid}"}
         )["Items"]
