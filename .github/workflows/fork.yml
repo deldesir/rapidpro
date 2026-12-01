@@ -1,0 +1,91 @@
+name: Fork
+
+# This fork's own check, and the only workflow in this directory.
+#
+# It runs the fork's tests in the mode the fork is deployed in ("nanoRP": no DynamoDB, no object store, no
+# search cluster, no message handler on the test port), against the PostgreSQL release those deployments run,
+# which is older than the one upstream tests on.
+#
+# Upstream's workflows are removed in this fork on purpose (.github/fork/removed lists them and says why). One
+# that upstream adds later arrives with a merge: the first step below fails until somebody has read it.
+#
+# Plain commands only, no actions, so that nothing outside this repository and the images named here runs.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      python_image: ${{ steps.python.outputs.image }}
+    steps:
+      - name: Fetch the commit under test
+        run: |
+          git init -q .
+          git fetch -q --depth=1 "https://github.com/${GITHUB_REPOSITORY}" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: No workflow that has not been read
+        run: |
+          found=$(ls .github/workflows | sort | tr '\n' ' ' | sed 's/ $//')
+          if [ "$found" != "fork.yml" ]; then
+            echo "::error::Workflows in the tree: ${found}. Only fork.yml is expected. Read the new one, then remove it and add it to .github/fork/removed, or keep it and name it in this step."
+            exit 1
+          fi
+
+      - name: The Python image pyproject.toml asks for
+        id: python
+        run: |
+          version=$(sed -n 's/^requires-python = ">=\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' pyproject.toml | head -1)
+          test -n "$version" || { echo "::error::no requires-python found in pyproject.toml"; exit 1; }
+          echo "image=python:${version}-trixie" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Tests in the fork's mode
+    needs: plan
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.plan.outputs.python_image }}
+
+    services:
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        env:
+          # enough databases for the ones test processes claim (see TEST_VALKEY_POOL)
+          VALKEY_EXTRA_FLAGS: --databases 64
+      postgres:
+        # the PostgreSQL major release and the pgvector release nanoRP deployments run
+        image: pgvector/pgvector:0.8.1-pg16
+        env:
+          POSTGRES_DB: temba
+          POSTGRES_USER: temba
+          POSTGRES_PASSWORD: temba
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+      - name: Fetch the commit under test
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git init -q .
+          git fetch -q --depth=1 "https://github.com/${GITHUB_REPOSITORY}" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: The environment, from the lock file
+        run: |
+          pip install -q uv
+          uv venv -q
+          uv sync --frozen
+
+      - name: Run tests
+        run: sh .github/fork/test.sh
