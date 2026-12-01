@@ -1,4 +1,5 @@
 import { css, html, PropertyValues, TemplateResult } from 'lit';
+import { rootUrl } from '../root';
 import { msg, str } from '@lit/localize';
 import { property, state } from 'lit/decorators.js';
 import { RapidElement } from '../RapidElement';
@@ -56,7 +57,8 @@ const isClaimFlowUrl = (url: string): boolean => {
   const parsed = new URL(url, location.href);
   return (
     parsed.origin === location.origin &&
-    parsed.pathname.startsWith('/channels/types/')
+    // under a sub-path the claim pages live below the app root
+    parsed.pathname.startsWith(rootUrl('/channels/types/'))
   );
 };
 

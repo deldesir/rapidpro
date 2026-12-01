@@ -1,6 +1,6 @@
 from django.conf.urls import include
 from django.http import HttpResponsePermanentRedirect
-from django.urls import re_path
+from django.urls import re_path, reverse
 
 from .views import ShortcutCRUDL, TeamCRUDL, TicketCRUDL, TopicCRUDL
 
@@ -9,7 +9,8 @@ def legacy_status_redirect(request, folder, uuid=None):
     """
     Redirects ticket URLs from before the status segment was dropped, e.g. /ticket/mine/open/<uuid>/
     """
-    url = f"/ticket/{folder}/{uuid}/" if uuid else f"/ticket/{folder}/"
+    root = reverse("tickets.ticket_list")  # carries the script prefix when the app is served under a sub-path
+    url = f"{root}{folder}/{uuid}/" if uuid else f"{root}{folder}/"
     if request.META.get("QUERY_STRING"):
         url += f"?{request.META['QUERY_STRING']}"
     return HttpResponsePermanentRedirect(url)

@@ -176,7 +176,7 @@ class TopicCRUDL(SmartCRUDL):
             return context
 
         def get_redirect_url(self, **kwargs):
-            return f"/ticket/{self.request.org.default_topic.uuid}/"
+            return f"{reverse('tickets.ticket_list')}{self.request.org.default_topic.uuid}/"
 
 
 class TeamCRUDL(SmartCRUDL):
