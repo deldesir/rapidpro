@@ -19,7 +19,7 @@ class WuzapiType(ChannelType):
     bridge runs next to courier, which is why webhooks go to a local courier URL rather than the brand domain.
     """
 
-    code = "WZ"
+    code = "WX"
     name = "WhatsApp (Wuzapi)"
     category = ChannelType.Category.SOCIAL_MEDIA
     schemes = [URN.WHATSAPP_SCHEME]
