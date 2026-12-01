@@ -124,7 +124,7 @@ class MessageExportTest(TembaTest):
         ]
 
         # export all visible messages (i.e. not msg3) using export_all param
-        with self.assertNumQueries(17):
+        with self.assertNumQueries(18):
             self.assertExcelSheet(
                 self._export(None, None, date(2000, 9, 1), date(2022, 9, 28)).worksheets[0],
                 [
@@ -525,7 +525,7 @@ class MessageExportTest(TembaTest):
 
     def test_from_archives(self):
         self.org.created_on = datetime(2017, 1, 1, 9, tzinfo=tzone.utc)
-        self.org.save()
+        self.org.save(update_fields=("created_on",))
 
         flow = self.create_flow("Color Flow")
 

@@ -51,6 +51,9 @@ msgstr ""
 msgid "Artificial Intelligence"
 msgstr ""
 
+msgid "Add Large Language Models (LLMs) to your workspace to unlock AI assisted features."
+msgstr ""
+
 msgid "New Model"
 msgstr ""
 
@@ -60,7 +63,19 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
+msgid "Delete model"
+msgstr ""
+
+msgid "Delete Model"
+msgstr ""
+
 msgid "Your LLM model has been deleted."
+msgstr ""
+
+msgid "Create Transfer"
+msgstr ""
+
+msgid "Confirm Transfer"
 msgstr ""
 
 msgid "Recent Airtime Transfers"
@@ -339,6 +354,54 @@ msgstr ""
 msgid "Country"
 msgstr ""
 
+msgid "Nothing has been received from the provider yet."
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Won't send or receive messages until it's enabled."
+msgstr ""
+
+msgid "Paused"
+msgstr ""
+
+msgid "The provider isn't accepting messages."
+msgstr ""
+
+msgid "Not syncing"
+msgstr ""
+
+msgid "The phone hasn't synced for over an hour."
+msgstr ""
+
+#, python-format
+msgid "%(percent)d%% of the %(count)s messages sent since %(date)s have failed."
+msgstr ""
+
+#, python-format
+msgid "%(today_percent)d%% of the %(today_count)s messages sent today have failed, down from %(percent)d%% of the %(count)s sent since %(date)s."
+msgstr ""
+
+#, python-format
+msgid "None of the %(today_count)s messages sent today have failed, after %(percent)d%% of the %(count)s sent since %(date)s did."
+msgstr ""
+
+msgid "Recovering"
+msgstr ""
+
+msgid "Unhealthy"
+msgstr ""
+
+msgid "Degraded"
+msgstr ""
+
+msgid "Waiting"
+msgstr ""
+
+msgid "Sending and receiving messages."
+msgstr ""
+
 msgid "Outgoing"
 msgstr ""
 
@@ -424,6 +487,9 @@ msgid "Page Subscribe"
 msgstr ""
 
 msgid "Webhook Verify"
+msgstr ""
+
+msgid "Template Sync"
 msgstr ""
 
 #, python-format
@@ -1365,6 +1431,9 @@ msgstr ""
 msgid "Unable to remove webhooks: %(resp)s"
 msgstr ""
 
+msgid "Created in the Turn.io settings under API & Webhooks, with an expiry date after which the channel stops working."
+msgstr ""
+
 msgid "Access Token"
 msgstr ""
 
@@ -1377,10 +1446,13 @@ msgstr ""
 msgid "The namespace of your WhatsApp templates."
 msgstr ""
 
-msgid "Unable to check WhatsApp enterprise account, please check username and password"
+msgid "Unable to access Turn.io with this token."
 msgstr ""
 
 msgid "Unable to access Messages templates from turn.io"
+msgstr ""
+
+msgid "Replaces the token the channel is using, which is kept if this is blank."
 msgstr ""
 
 #, python-format
@@ -1777,6 +1849,18 @@ msgid_plural "%(count)d in appeal"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Very slow"
+msgstr ""
+
+msgid "Slow"
+msgstr ""
+
+#, python-format
+msgid "Sends %(count)d message a second, so a broadcast to 100k contacts takes about %(duration)s."
+msgid_plural "Sends %(count)d messages a second, so a broadcast to 100k contacts takes about %(duration)s."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "View setup"
 msgstr ""
 
@@ -1787,33 +1871,6 @@ msgid "View syncs"
 msgstr ""
 
 msgid "See activity"
-msgstr ""
-
-msgid "Disabled"
-msgstr ""
-
-msgid "Won't send or receive messages until it's enabled."
-msgstr ""
-
-msgid "Paused"
-msgstr ""
-
-msgid "The provider isn't accepting messages."
-msgstr ""
-
-msgid "Not syncing"
-msgstr ""
-
-msgid "The phone hasn't synced for over an hour."
-msgstr ""
-
-msgid "Waiting"
-msgstr ""
-
-msgid "Nothing has been received from the provider yet."
-msgstr ""
-
-msgid "Sending and receiving messages."
 msgstr ""
 
 msgid "Allows Messenger extensions on this domain, e.g. https://example.com."
@@ -1831,6 +1888,12 @@ msgstr ""
 
 #, python-format
 msgid "%s Channel"
+msgstr ""
+
+msgid "Delete channel"
+msgstr ""
+
+msgid "Delete Channel"
 msgstr ""
 
 msgid "Channel Log"
@@ -2924,23 +2987,14 @@ msgstr ""
 msgid "Channel Android App Outdated"
 msgstr ""
 
-msgid "Workspace Flagged"
-msgstr ""
-
-msgid "Workspace Suspended"
-msgstr ""
-
 msgid "Webhooks Unhealthy"
 msgstr ""
 
-msgid "WhatsApp Templates Sync Failed"
+msgid "Incident"
 msgstr ""
 
 #, python-format
 msgid "Your %s export is ready"
-msgstr ""
-
-msgid "Incident"
 msgstr ""
 
 msgid "New user joined your workspace"
@@ -3009,6 +3063,9 @@ msgstr ""
 msgid "Sorry, your workspace is currently suspended. To re-enable starting flows and sending messages, please contact support."
 msgstr ""
 
+msgid "Sorry, your workspace is currently restricted. To re-enable starting flows and sending messages, please contact support."
+msgstr ""
+
 msgid "Sorry, your workspace is currently flagged. To re-enable starting flows and sending messages, please contact support."
 msgstr ""
 
@@ -3034,12 +3091,6 @@ msgid "This slug is not available"
 msgstr ""
 
 msgid "Whether this organization anonymizes the phone numbers of contacts within it"
-msgstr ""
-
-msgid "Whether this organization is currently flagged."
-msgstr ""
-
-msgid "Whether this organization is currently suspended."
 msgstr ""
 
 #, python-format
@@ -3233,6 +3284,9 @@ msgstr ""
 msgid "As separate workspace"
 msgstr ""
 
+msgid "Child workspaces can't be created while this workspace is restricted or suspended."
+msgstr ""
+
 msgid "Switch Workspaces"
 msgstr ""
 
@@ -3326,21 +3380,6 @@ msgstr ""
 msgid "Getting Started"
 msgstr ""
 
-msgid "Airtime Transferred"
-msgstr ""
-
-msgid "WhatsApp Templates Synced"
-msgstr ""
-
-msgid "WhatsApp Tokens Synced"
-msgstr ""
-
-msgid "WhatsApp Contacts Refreshed"
-msgstr ""
-
-msgid "WhatsApp Health Check"
-msgstr ""
-
 msgid "Failed Webhooks"
 msgstr ""
 
@@ -3348,9 +3387,6 @@ msgid "All logs"
 msgstr ""
 
 msgid "Errors"
-msgstr ""
-
-msgid "Sync Logs"
 msgstr ""
 
 msgid "Yearly"
@@ -3434,16 +3470,13 @@ msgstr ""
 msgid "Edit Workspace"
 msgstr ""
 
-msgid "Flag"
-msgstr ""
-
-msgid "Unflag"
+msgid "Restrict"
 msgstr ""
 
 msgid "Suspend"
 msgstr ""
 
-msgid "Unsuspend"
+msgid "Unflag"
 msgstr ""
 
 msgid "Verify"
@@ -3459,6 +3492,9 @@ msgid "Internal"
 msgstr ""
 
 msgid "Flagged"
+msgstr ""
+
+msgid "Restricted"
 msgstr ""
 
 msgid "Suspended"
@@ -3543,6 +3579,12 @@ msgstr ""
 msgid "All Tickets"
 msgstr ""
 
+msgid "Delete topic"
+msgstr ""
+
+msgid "Delete Topic"
+msgstr ""
+
 msgid "New Team"
 msgstr ""
 
@@ -3564,11 +3606,11 @@ msgstr ""
 msgid "Add Note"
 msgstr ""
 
-msgid "Edit Topic"
-msgstr ""
-
-msgid "Delete Topic"
-msgstr ""
+#, python-format
+msgid "%(count)s open ticket"
+msgid_plural "%(count)s open tickets"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Notes are never shown to the contact."
 msgstr ""
@@ -3791,10 +3833,6 @@ msgstr ""
 msgid "Hello there 👋"
 msgstr ""
 
-#, python-format
-msgid "Your friends at %(site_name)s."
-msgstr ""
-
 msgid "We are writing to notify you about some activity on your account."
 msgstr ""
 
@@ -3967,22 +4005,16 @@ msgstr ""
 msgid "If you haven't received the email, check your spam folder or contact support for assistance."
 msgstr ""
 
-msgid "Update Model"
+msgid "Model limit reached"
 msgstr ""
 
-msgid "Delete Model"
+msgid "Remove a model before adding another one."
 msgstr ""
-
-msgid "Add Large Language Models (LLMs) to your workspace to unlock AI assisted features."
-msgstr ""
-
-#, python-format
-msgid "%(counter)s use"
-msgid_plural "%(counter)s uses"
-msgstr[0] ""
-msgstr[1] ""
 
 msgid "No models yet"
+msgstr ""
+
+msgid "Update Model"
 msgstr ""
 
 msgid "Contact"
@@ -4003,10 +4035,7 @@ msgstr ""
 msgid "Back"
 msgstr ""
 
-msgid "HTTP Logs"
-msgstr ""
-
-msgid "No Data"
+msgid "Logs"
 msgstr ""
 
 msgid "You are not a member of any workspaces and need an invitation to continue."
@@ -4240,6 +4269,19 @@ msgstr ""
 msgid "No logs in the last 7 days."
 msgstr ""
 
+msgid "Showing these logs unredacted."
+msgstr ""
+
+msgid "These logs are redacted as this workspace is anonymous."
+msgstr ""
+
+msgctxt "button to hide contact details in logs again"
+msgid "Redact"
+msgstr ""
+
+msgid "Show unredacted"
+msgstr ""
+
 msgid "Incoming message from"
 msgstr ""
 
@@ -4247,12 +4289,6 @@ msgid "Outgoing message to"
 msgstr ""
 
 msgid "Call with"
-msgstr ""
-
-msgid "OK"
-msgstr ""
-
-msgid "Learn more"
 msgstr ""
 
 msgid "Sending is paused"
@@ -4266,6 +4302,17 @@ msgid "The phone hasn't synced for %(since)s"
 msgstr ""
 
 msgid "Messages won't be sent or received until it does. Check that it's on and connected to the internet."
+msgstr ""
+
+#, python-format
+msgid "Failures · %(days)s days"
+msgstr ""
+
+msgid "failed"
+msgstr ""
+
+#, python-format
+msgid "%(failed)s of %(sent)s sent"
 msgstr ""
 
 #, python-format
@@ -4312,23 +4359,13 @@ msgstr ""
 msgid "The phone hasn't connected yet."
 msgstr ""
 
-msgid "Speed"
-msgstr ""
-
-msgid "msg/sec"
-msgstr ""
-
-#, python-format
-msgid "A broadcast to 100k contacts takes about %(duration)s"
-msgstr ""
-
-msgid "About speed"
-msgstr ""
-
 msgid "Recent logs"
 msgstr ""
 
 msgid "View all"
+msgstr ""
+
+msgid "OK"
 msgstr ""
 
 #, python-format
@@ -4374,19 +4411,10 @@ msgstr ""
 msgid "Synced from the provider %(since)s ago."
 msgstr ""
 
-msgid "View sync logs"
-msgstr ""
-
 msgid "No templates have been synced for this channel."
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
-
-msgid "Delete channel"
-msgstr ""
-
-msgid "Delete Channel"
 msgstr ""
 
 msgid "To get started, you'll need your short code along with your Africa's Talking username and an API key, which you can generate under Settings in your Africa's Talking app."
@@ -4706,7 +4734,20 @@ msgstr ""
 msgid "To get started, you'll need your number and Commio account ID, along with your Commio username and an API token, which you can create under API, Tokens in the Commio customer portal."
 msgstr ""
 
-msgid "To get started, you'll need your WhatsApp number along with its username, password, access token and namespace, all of which are under Settings &gt; API &amp; Webhooks in Turn."
+msgid "To get started, you'll need your WhatsApp number along with its access token and namespace, and an API token created in Turn.io:"
+msgstr ""
+
+msgid "In Turn.io, open Settings &gt; API &amp; Webhooks."
+msgstr ""
+
+msgid "Click Create a Token."
+msgstr ""
+
+msgid "Give the token a name and an expiration date, then copy it into the form below."
+msgstr ""
+
+#, python-format
+msgid "See Turn.io's %(link)sauthentication documentation%(endlink)s for more about API tokens."
 msgstr ""
 
 msgid "To get started, pick a number that's already on your Twilio account, or search for a new one to buy. Buying a number charges your Twilio account."
@@ -5099,6 +5140,12 @@ msgstr ""
 msgid "Globals are variables you can use across all of your flows but manage the value for in one place. For example, you might use them to store API keys you need to access external services or product names that might change later."
 msgstr ""
 
+#, python-format
+msgid "%(counter)s use"
+msgid_plural "%(counter)s uses"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "No globals"
 msgstr ""
 
@@ -5178,6 +5225,9 @@ msgid "Staff access"
 msgstr ""
 
 msgid "End"
+msgstr ""
+
+msgid "Learn more"
 msgstr ""
 
 msgid "No calls"
@@ -5452,14 +5502,31 @@ msgstr ""
 msgid "Hi"
 msgstr ""
 
-msgid "If you have any questions we are always here to help."
-msgstr ""
-
-msgid "Thanks"
+msgid "If you have any questions, we are always here to help."
 msgstr ""
 
 #, python-format
-msgid "The %(brand)s Team"
+msgid "You're receiving this email because you're a member of the <b>%(org)s</b> workspace."
+msgstr ""
+
+#, python-format
+msgid "You're receiving this email because you have access to the <b>%(org)s</b> workspace."
+msgstr ""
+
+#, python-format
+msgid "If you no longer want notification emails from this workspace, you can <a href=\"%(url)s\" style=\"color: inherit\">unsubscribe</a>."
+msgstr ""
+
+#, python-format
+msgid "You're receiving this email because you're a member of the %(org)s workspace."
+msgstr ""
+
+#, python-format
+msgid "You're receiving this email because you have access to the %(org)s workspace."
+msgstr ""
+
+#, python-format
+msgid "If you no longer want notification emails from this workspace, you can unsubscribe here: %(url)s"
 msgstr ""
 
 #, python-format
@@ -5487,31 +5554,6 @@ msgid "Your workspace has a channel that appears to be still running an old vers
 msgstr ""
 
 #, python-format
-msgid "Your <a href=\"%(url)s\">WhatsApp channel</a> is currently having problems fetching templates."
-msgstr ""
-
-#, python-format
-msgid "Your WhatsApp channel (%(url)s) is currently having problems fetching templates."
-msgstr ""
-
-msgid "Your workspace has been flagged due to suspicious activity. To re-enable starting flows and sending messages, please contact support."
-msgstr ""
-
-msgid ""
-"\n"
-"Your workspace has been flagged due to suspicious activity. To re-enable starting flows and sending messages, please\n"
-"contact support.\n"
-msgstr ""
-
-msgid "Your workspace has been suspended. To re-enable starting flows and sending messages, please contact support."
-msgstr ""
-
-msgid ""
-"\n"
-"Your workspace has been suspended. To re-enable starting flows and sending messages, please contact support.\n"
-msgstr ""
-
-#, python-format
 msgid "User <b>%(email)s</b> accepted an invitation to join your workspace."
 msgstr ""
 
@@ -5531,17 +5573,42 @@ msgid "Your <a href=\"%(read_url)s\">Android channel</a> appears to be still run
 msgstr ""
 
 #, python-format
-msgid "Your <a href=\"%(read_url)s\">WhatsApp channel</a> appears to not be syncing templates."
+msgid "Some webhook calls from your flows are taking too long to respond or failing too frequently. If the problem persists these calls will be temporarily disabled. You can check the <a href=\"%(logs_url)s\">webhook call log</a> to see which calls are the problem."
+msgstr ""
+
+msgid "Notification emails"
+msgstr ""
+
+msgid "Link not valid"
+msgstr ""
+
+msgid "This unsubscribe link is no longer valid."
+msgstr ""
+
+msgid "Unsubscribed"
 msgstr ""
 
 #, python-format
-msgid "Some webhook calls from your flows are taking too long to respond or failing too frequently. If the problem persists these calls will be temporarily disabled. You can check the <a href=\"%(logs_url)s\">webhook call log</a> to see which calls are the problem."
+msgid "You'll no longer get notification emails for the %(org)s workspace. You'll still see notifications when you log in."
+msgstr ""
+
+msgid "Unsubscribe from notification emails"
+msgstr ""
+
+#, python-format
+msgid "You'll stop getting notification emails for the %(org)s workspace. You'll still see notifications when you log in."
+msgstr ""
+
+msgid "Unsubscribe"
 msgstr ""
 
 msgid "Workspace flagged"
 msgstr ""
 
 msgid "Contact your administrator."
+msgstr ""
+
+msgid "Workspace restricted"
 msgstr ""
 
 msgid "can't be deleted as it is still used by the following items:"
@@ -5557,17 +5624,6 @@ msgid "There is no way to undo this. Are you sure?"
 msgstr ""
 
 #, python-format
-msgid "Please verify your email for %(brand)s <br> To verify the login account email, <a href=\"https://%(domain)s/user/verify_email/%(secret)s/\">click here</a>."
-msgstr ""
-
-#, python-format
-msgid "Please verify your email for %(brand)s"
-msgstr ""
-
-msgid "Click this link to verify the login account email"
-msgstr ""
-
-#, python-format
 msgid "You've been invited to join the <b>%(org)s</b> workspace."
 msgstr ""
 
@@ -5580,25 +5636,6 @@ msgid "Go to https://%(domain)s/org/join/%(secret)s/ to accept the invitation."
 msgstr ""
 
 msgid "This email is a test to confirm the custom SMTP server configuration added to your account."
-msgstr ""
-
-msgid "Hi there"
-msgstr ""
-
-msgid "Someone has requested that the password for this email address be reset."
-msgstr ""
-
-#, python-format
-msgid "Clicking on the following link will allow you to reset the password for the account %(email)s:"
-msgstr ""
-
-msgid "Reset password"
-msgstr ""
-
-msgid "If you did not request this, don't worry, this email has only been sent to you and your account remains secure."
-msgstr ""
-
-msgid "Thank you. Please do not reply to this email."
 msgstr ""
 
 msgid "Created On"
@@ -5659,39 +5696,6 @@ msgid "Sent On"
 msgstr ""
 
 msgid "No invitations"
-msgstr ""
-
-msgid "To access this page please confirm your current password."
-msgstr ""
-
-msgid "Confirm"
-msgstr ""
-
-msgid "Please sign in with your email address and password."
-msgstr ""
-
-msgid "Forgot your password?"
-msgstr ""
-
-msgid "Two-factor Authentication"
-msgstr ""
-
-msgid "If you no longer have access to the device with which you setup two-factor authentication on your login, you can enter one of your backup tokens below."
-msgstr ""
-
-msgid "8-character token"
-msgstr ""
-
-msgid "Use Device"
-msgstr ""
-
-msgid "Open the one-time password application with which you setup two-factor authentication on your account and enter the code below to verify your identity."
-msgstr ""
-
-msgid "6-digit code"
-msgstr ""
-
-msgid "Use Backup Token"
 msgstr ""
 
 #, python-format
@@ -5853,25 +5857,6 @@ msgstr ""
 msgid "You are about to remove the user <b>%(object)s</b> from your workspace. Are you sure?"
 msgstr ""
 
-msgid "Login Failure"
-msgstr ""
-
-#, python-format
-msgid "You cannot log in at this time because we received too many incorrect login attempts. Please wait %(lockout_timeout)s minutes before trying again."
-msgstr ""
-
-msgid "Alternatively, you can fill out the form below to have your password reset via e-mail."
-msgstr ""
-
-msgid "Reset"
-msgstr ""
-
-msgid "Reset Password"
-msgstr ""
-
-msgid "Enter the email address you used to sign up. We will send you an email with details on how to reset your password."
-msgstr ""
-
 msgid "Remove User"
 msgstr ""
 
@@ -5879,25 +5864,6 @@ msgid "2FA"
 msgstr ""
 
 msgid "No users"
-msgstr ""
-
-msgid "Choose a new password and enter it below."
-msgstr ""
-
-msgid "This email verification link is invalid."
-msgstr ""
-
-msgid "This email verification link is for a different user. Please login as that user."
-msgstr ""
-
-msgid "Login"
-msgstr ""
-
-#, python-format
-msgid "Your email address <b>%(email)s</b> has been verified successfully!"
-msgstr ""
-
-msgid "Continue"
 msgstr ""
 
 #, python-format
@@ -6022,12 +5988,6 @@ msgstr ""
 msgid "More Videos"
 msgstr ""
 
-msgid "No sync logs yet."
-msgstr ""
-
-msgid "No sync events yet"
-msgstr ""
-
 msgid "Channel Event"
 msgstr ""
 
@@ -6119,6 +6079,10 @@ msgstr ""
 msgid "Invalid org, servicing not available."
 msgstr ""
 
+#, python-format
+msgid "Suspending <b>%(name)s</b> will cancel any messages waiting to be sent on its channels, and on those of any child workspaces suspended with it. There is no way to undo this. Are you sure?"
+msgstr ""
+
 msgid "Deleting this user will also delete the following workspaces owned by this user."
 msgstr ""
 
@@ -6208,7 +6172,16 @@ msgstr ""
 msgid "Any tickets opened within the selected date range will be included. You may optionally include additional columns for fields for each contact."
 msgstr ""
 
-msgid "All Agents"
+msgid "Edit Topic"
+msgstr ""
+
+msgid "All agents"
+msgstr ""
+
+msgid "Oldest"
+msgstr ""
+
+msgid "Most recent"
 msgstr ""
 
 msgid "See more tickets"

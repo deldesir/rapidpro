@@ -1,6 +1,6 @@
 import copy
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import wraps
 from io import BytesIO
 from pathlib import Path
@@ -167,7 +167,7 @@ class TembaTest(SmartminTest):
 
         # infer our org if we weren't handed one
         if not choose_org:
-            choose_org = user.orgs.filter(is_active=True).order_by("-created_on").first()
+            choose_org = user.orgs.filter(deleted_on=None).order_by("-created_on").first()
 
         if choose_org:
             session = self.client.session
@@ -223,7 +223,6 @@ class TembaTest(SmartminTest):
     @classmethod
     def create_user(cls, email, group_names=(), **kwargs):
         user = User.objects.create_user(email=email, password=cls.default_password, **kwargs)
-        user.save()
 
         for group in group_names:
             user.groups.add(Group.objects.get(name=group))
@@ -568,7 +567,7 @@ class TembaTest(SmartminTest):
         }
 
         flow.version_number = definition["spec_version"]
-        flow.save()
+        flow.save(update_fields=("version_number",))
         flow.save_revision(self.admin, definition)
 
         return flow
@@ -744,6 +743,58 @@ class TembaTest(SmartminTest):
         """
         channel.tallies.create(scope=f"{scope}@{day.isoformat()}", count=count)
 
+    def set_android_sync(self, channel, *, synced_on=None, **kwargs):
+        """
+        Records the latest sync of an Android channel's phone, merged into its sync state as mailroom does it
+        """
+        state = {
+            "synced_on": (synced_on or timezone.now()).isoformat(),
+            "power_source": "AC",
+            "power_status": "FUL",
+            "power_level": 100,
+            "network_type": "WIFI",
+            "pending_message_count": 0,
+            "retry_message_count": 0,
+            "incoming_command_count": 0,
+            "outgoing_command_count": 0,
+            **kwargs,
+        }
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE channels_channel SET sync_state = sync_state || jsonb_build_object('android', %s::jsonb) WHERE id = %s",
+                [json.dumps(state), channel.id],
+            )
+
+        channel.refresh_from_db(fields=("sync_state",))
+        channel.__dict__.pop("last_sync", None)
+
+    def add_android_sync_history(self, channel, *, synced_on=None, **kwargs):
+        """
+        Adds a sync to the history of an Android channel's phone, as mailroom writes it to DynamoDB
+        """
+        synced_on = synced_on or timezone.now()
+        data = {
+            "synced_on": synced_on.isoformat(),
+            "power_source": "AC",
+            "power_status": "FUL",
+            "power_level": 100,
+            "network_type": "WIFI",
+            "pending_message_count": 0,
+            "retry_message_count": 0,
+            "incoming_command_count": 0,
+            "outgoing_command_count": 0,
+            **kwargs,
+        }
+        dynamo.MAIN.put_item(
+            Item={
+                "PK": f"cha#{channel.uuid}",
+                "SK": f"syn#{uuid7(synced_on)}",
+                "OrgID": channel.org_id,
+                "TTL": int((synced_on + timedelta(days=7)).timestamp()),
+                "Data": data,
+            }
+        )
+
     def create_channel_log(self, channel, log_type: str, *, http_logs=(), errors=()) -> dict:
         def is_error():
             if len(errors) > 0:
@@ -769,6 +820,27 @@ class TembaTest(SmartminTest):
         dynamo.MAIN.put_item(Item=item)
 
         return ChannelLog._from_item(channel, item)
+
+    def create_airtime_log(self, transfer, log_type: str, *, http_logs=(), errors=(), org=None):
+        """
+        Adds a log of an airtime transfer's interaction with its provider, as mailroom writes it to DynamoDB
+        """
+        created_on = timezone.now()
+        dynamo.MAIN.put_item(
+            Item={
+                "PK": f"att#{transfer.uuid}",
+                "SK": f"log#{uuid7(created_on)}",
+                "OrgID": (org or transfer.org).id,
+                "TTL": int((created_on + timedelta(days=7)).timestamp()),
+                "Data": {
+                    "type": log_type,
+                    "elapsed_ms": 12,
+                    "created_on": created_on.isoformat(),
+                    "is_error": bool(errors),
+                },
+                "DataGZ": dynamo.dump_jsongz({"http_logs": list(http_logs), "errors": list(errors)}),
+            }
+        )
 
     def create_channel_event(self, channel, urn, event_type, occurred_on=None, extra=None):
         urn_obj = contact_urn_lookup(channel.org, urn)

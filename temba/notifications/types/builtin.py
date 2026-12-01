@@ -79,6 +79,8 @@ class IncidentStartedNotificationType(NotificationType):
             scope=incident.type.get_notification_scope(incident),
             users=incident.org.get_admins(),
             medium=Notification.MEDIUM_UI + Notification.MEDIUM_EMAIL,
+            email_required=incident.type.email_required,
+            email_unverified=incident.type.email_unverified,
             incident=incident,
         )
 
@@ -86,10 +88,13 @@ class IncidentStartedNotificationType(NotificationType):
         return notification.incident.type.get_notification_target_url(notification.incident)
 
     def get_email_subject(self, notification) -> str:
-        return _("Incident") + ": " + notification.incident.type.title
+        return notification.incident.type.get_email_subject(notification.incident)
 
     def get_email_template(self, notification) -> str:
         return notification.incident.email_template
+
+    def is_email_required(self, notification) -> bool:
+        return notification.incident.type.email_required
 
     def as_json(self, notification) -> dict:
         json = super().as_json(notification)
@@ -137,15 +142,20 @@ class InvitationAcceptedNotificationType(NotificationType):
             cls.slug,
             scope=str(invitation.id),
             users=invitation.org.get_admins().exclude(id=new_user.id),
-            medium=Notification.MEDIUM_EMAIL,
+            medium=Notification.MEDIUM_UI + Notification.MEDIUM_EMAIL,
             data={"email": invitation.email},
         )
 
     def get_target_url(self, notification) -> str:
-        pass
+        return reverse("orgs.user_list")
 
     def get_email_subject(self, notification) -> str:
         return _("New user joined your workspace")
 
     def get_email_template(self, notification) -> str:
         return "notifications/email/invitation_accepted"
+
+    def as_json(self, notification) -> dict:
+        json = super().as_json(notification)
+        json["user"] = {"email": notification.data["email"]}
+        return json

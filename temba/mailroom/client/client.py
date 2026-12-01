@@ -51,8 +51,21 @@ class MailroomClient:
     def campaign_schedule(self, org, event):
         self._request("campaign/schedule", {"org_id": org.id, "point_id": event.id})
 
-    def channel_interrupt(self, org, channel):
-        self._request("channel/interrupt", {"org_id": org.id, "channel_id": channel.id})
+    def channel_interrupt(self, org, channel, *, reason: str = None):
+        payload = {"org_id": org.id, "channel_id": channel.id}
+        if reason:
+            payload["reason"] = reason
+
+        self._request("channel/interrupt", payload)
+
+    def channel_sync_templates(self, org, channel) -> int:
+        """
+        Syncs the channel's templates from its provider, returning how many translations it now has
+        """
+
+        # mailroom gives the provider less time than this to respond
+        resp = self._request("channel/sync_templates", {"org_id": org.id, "channel_id": channel.id}, timeout=60)
+        return resp["translations"]
 
     def contact_create(self, org, user, contact: ContactSpec, via: str) -> Contact:
         resp = self._request(
@@ -469,7 +482,7 @@ class MailroomClient:
 
         if response.status_code == 422:
             error = resp_body["error"]
-            domain, code = resp_body["code"].split(":")
+            domain, _, code = resp_body.get("code", "").partition(":")
             extra = resp_body.get("extra", {})
 
             if domain == "flow":

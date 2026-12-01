@@ -8,9 +8,11 @@ from django.contrib.auth.models import Permission
 from django.core import mail
 from django.test.utils import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from temba.channels.models import Channel
 from temba.contacts.models import URN
+from temba.notifications.incidents.builtin import ChannelDisconnectedIncidentType
 from temba.orgs.models import Invitation, Org, OrgRole
 from temba.tests import CRUDLTestMixin, TembaTest
 from temba.users.models import User
@@ -53,13 +55,13 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
             self.admin,
             [
                 "Nyaruka",
+                "Channels (1)",
                 "API Tokens",
                 "Resthooks",
                 "Incidents",
                 "AI",
                 "Export",
                 "Import",
-                "Channels (1)",
                 ("Archives", ["Messages", "Flow Runs"]),
             ],
             choose_org=self.org,
@@ -118,7 +120,7 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # if our org has new orgs but not child orgs, we should have a New Workspace button in the menu
         self.org.features = [Org.FEATURE_NEW_ORGS]
-        self.org.save()
+        self.org.save(update_fields=("features",))
 
         self.assertPageMenu(
             menu_url,
@@ -142,8 +144,8 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
         menu = self.client.get(menu_url).json()["results"]
         self.assertEqual(None, menu[8].get("bubble"))
 
-        # flag our org to create a notification
-        self.org.flag()
+        # create an incident and so a notification
+        ChannelDisconnectedIncidentType.get_or_create(self.channel)
         menu = self.client.get(menu_url).json()["results"]
         self.assertEqual("tomato", menu[8]["bubble"])
 
@@ -161,13 +163,13 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
             self.admin,
             [
                 "Nyaruka",
+                "Channels (1)",
                 "API Tokens",
                 "Resthooks",
                 "Incidents",
                 "AI",
                 "Export",
                 "Import",
-                "Channels (1)",
                 ("Archives", ["Messages", "Flow Runs"]),
             ],
         )
@@ -196,6 +198,7 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
             self.admin,
             [
                 "Nyaruka",
+                "Channels (1)",
                 "API Tokens",
                 "Resthooks",
                 "Incidents",
@@ -207,7 +210,6 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
                 "Teams (1)",
                 "Export",
                 "Import",
-                "Channels (1)",
                 ("Archives", ["Messages", "Flow Runs"]),
             ],
         )
@@ -524,8 +526,19 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
         response = self.client.get(grant_url)
         self.assertPermissionDenied(response)
 
-        user.user_permissions.add(Permission.objects.get(content_type__app_label="orgs", codename="org_grant"))
+        # even an org admin can't grant workspaces
+        self.login(self.admin)
+        response = self.client.get(grant_url)
+        self.assertPermissionDenied(response)
 
+        # but a user with the permission can
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="orgs", codename="org_grant"))
+        self.login(user)
+        response = self.client.get(grant_url)
+        self.assertEqual(200, response.status_code)
+
+        # as can staff
+        self.login(self.customer_support)
         response = self.client.get(grant_url)
         self.assertEqual(200, response.status_code)
 
@@ -547,7 +560,7 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # check user exists and is admin
         self.assertEqual(OrgRole.ADMINISTRATOR, org.get_user_role(User.objects.get(email="john@carmack.com")))
-        self.assertEqual(OrgRole.ADMINISTRATOR, org.get_user_role(User.objects.get(email="tito@textit.com")))
+        self.assertEqual(OrgRole.ADMINISTRATOR, org.get_user_role(self.customer_support))
 
         # try a new org with a user that already exists instead
         del post_data["password"]
@@ -560,7 +573,7 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
         self.assertEqual(org.date_format, Org.DATE_FORMAT_DAY_FIRST)
 
         self.assertEqual(OrgRole.ADMINISTRATOR, org.get_user_role(User.objects.get(email="john@carmack.com")))
-        self.assertEqual(OrgRole.ADMINISTRATOR, org.get_user_role(User.objects.get(email="tito@textit.com")))
+        self.assertEqual(OrgRole.ADMINISTRATOR, org.get_user_role(self.customer_support))
 
         # try a new org with US timezone
         post_data["name"] = "Bulls"
@@ -577,9 +590,7 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
     def test_org_grant_invalid_form(self):
         grant_url = reverse("orgs.org_grant")
 
-        self.admin.user_permissions.add(Permission.objects.get(content_type__app_label="orgs", codename="org_grant"))
-
-        self.login(self.admin)
+        self.login(self.customer_support)
 
         post_data = dict(
             email="",
@@ -635,9 +646,7 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
     def test_org_grant_form_clean(self):
         grant_url = reverse("orgs.org_grant")
 
-        self.admin.user_permissions.add(Permission.objects.get(content_type__app_label="orgs", codename="org_grant"))
-
-        self.login(self.admin)
+        self.login(self.customer_support)
 
         # user with email admin@textit.com already exists and we set a password
         response = self.client.post(
@@ -772,6 +781,18 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
         # should have been redirected to child management page
         self.assertRedirect(response, "/org/")
 
+        # a restricted or suspended workspace can't create children
+        self.org.restrict(Org.RESTRICTED_STAFF)
+
+        self.assertCreateSubmit(
+            create_url,
+            self.admin,
+            {"name": "Another Child", "timezone": "Africa/Nairobi"},
+            form_errors={
+                "__all__": "Child workspaces can't be created while this workspace is restricted or suspended."
+            },
+        )
+
     def test_create_child_or_new(self):
         create_url = reverse("orgs.org_create")
 
@@ -802,6 +823,25 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
             self.admin,
             {"type": "child", "name": "Child Org", "timezone": "Africa/Nairobi"},
             new_obj_query=Org.objects.filter(name="Child Org", parent=self.org),
+        )
+
+        # once suspended, only separate workspaces can be created
+        self.org.restrict(Org.RESTRICTED_STAFF)
+        self.org.suspend()
+
+        self.assertCreateSubmit(
+            create_url,
+            self.admin,
+            {"type": "child", "name": "Another Child", "timezone": "Africa/Nairobi"},
+            form_errors={
+                "__all__": "Child workspaces can't be created while this workspace is restricted or suspended."
+            },
+        )
+        self.assertCreateSubmit(
+            create_url,
+            self.admin,
+            {"type": "new", "name": "Another Org", "timezone": "Africa/Nairobi"},
+            new_obj_query=Org.objects.filter(name="Another Org", parent=None),
         )
 
     def test_create_child_spa(self):
@@ -886,7 +926,7 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
         self.assertEqual(reverse("orgs.org_list"), response["X-Temba-Success"])
 
         child.refresh_from_db()
-        self.assertFalse(child.is_active)
+        self.assertIsNotNone(child.deleted_on)
 
     def test_start(self):
         # the start view routes users based on their role
@@ -924,7 +964,11 @@ class OrgCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # create an inactive org which should never appear as an option
         org3 = Org.objects.create(
-            name="Deactivated", timezone=tzone.utc, created_by=self.admin, modified_by=self.admin, is_active=False
+            name="Deactivated",
+            timezone=tzone.utc,
+            created_by=self.admin,
+            modified_by=self.admin,
+            deleted_on=timezone.now(),
         )
         org3.add_user(self.editor, OrgRole.EDITOR)
 

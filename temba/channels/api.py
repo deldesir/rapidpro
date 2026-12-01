@@ -20,7 +20,7 @@ class ChannelsEndpoint(SearchLengthMixin, ListAPIMixin, BaseEndpoint):
     """
     Channels for the current org, used by the channel list component. Enabled channels come first, then by name. An
     optional `search` param filters by name or address. Each item is serialized via Channel.as_json() (name, type,
-    address, slowness, message counts and activity sparkline).
+    address, slowness, health, message counts and activity sparkline).
     """
 
     model = Channel
@@ -46,12 +46,13 @@ class ChannelsEndpoint(SearchLengthMixin, ListAPIMixin, BaseEndpoint):
         context = super().get_serializer_context()
 
         # slow channels only hold up workspaces big enough to notice, so smaller ones aren't told about them
-        context["show_speed"] = self.request.org.get_contact_count() > Channel.SPEED_MIN_CONTACTS
+        context["show_speed"] = Channel.shows_speed(self.request.org)
         return context
 
     def prepare_for_serialization(self, page, using: str):
-        # bulk-load the daily counts for the page so as_json doesn't N+1
+        # bulk-load the daily counts and health for the page so as_json doesn't N+1
         Channel.prefetch_activity_series(page)
+        Channel.prefetch_health(page)
 
 
 class ChannelLogsEndpoint(BaseEndpoint):
@@ -117,73 +118,4 @@ class ChannelLogsEndpoint(BaseEndpoint):
             "elapsed_ms": log.elapsed_ms,
             "created_on": log.created_on.isoformat(),
             "url": reverse("channels.channel_logs_read", args=[channel.uuid, "log", log.uuid]),
-        }
-
-
-class ChannelHTTPLogsEndpoint(BaseEndpoint):
-    """
-    The HTTP logs of a channel's syncs with its provider, e.g. of its templates, newest first, used by the log list
-    component. The `channel` param is the channel's UUID. Paged by the id of the last log on a page, returning a cursor
-    shaped response like the channel logs endpoint, so the same component lists both.
-    """
-
-    model = Channel  # only for the org scoping
-    permission = "request_logs.httplog_list"
-    page_size = 50
-
-    def get(self, request, *args, **kwargs):
-        from temba.request_logs.models import HTTPLog
-
-        channel = self.get_channel()
-        before = self.get_before()
-
-        logs = HTTPLog.objects.filter(channel=channel).order_by("-id")
-        if before:
-            logs = logs.filter(id__lt=before)
-        page = list(logs.only("id", "log_type", "is_error", "request_time", "created_on")[: self.page_size + 1])
-        more = len(page) > self.page_size
-        page = page[: self.page_size]
-
-        return Response(
-            {
-                "results": [self.serialize(log) for log in page],
-                "next": self.page_url(channel, page[-1].id) if more else None,
-                "previous": None,
-                "paged_by": "cursor",
-            }
-        )
-
-    def get_channel(self) -> Channel:
-        try:
-            uuid = UUID(self.request.query_params.get("channel", ""))
-        except ValueError:
-            raise Http404()
-
-        channel = Channel.objects.filter(org=self.request.org, uuid=uuid, is_active=True).first()
-        if not channel or not channel.type.template_type:
-            raise Http404()
-        return channel
-
-    def get_before(self) -> int | None:
-        before = self.request.query_params.get("before")
-        if not before:
-            return None
-        try:
-            return int(before)
-        except ValueError:
-            raise Http404()
-
-    def page_url(self, channel, before: int) -> str:
-        params = {"channel": str(channel.uuid), "before": str(before)}
-        return f"{reverse('api.internal.channel_http_logs')}.json?{urlencode(params)}"
-
-    @staticmethod
-    def serialize(log) -> dict:
-        return {
-            "uuid": str(log.id),
-            "type_display": str(log.get_log_type_display()),
-            "is_error": log.is_error,
-            "elapsed_ms": log.request_time,
-            "created_on": log.created_on.isoformat(),
-            "url": reverse("request_logs.httplog_read", args=[log.id]),
         }

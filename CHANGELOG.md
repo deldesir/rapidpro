@@ -1,3 +1,221 @@
+## v26.3.242 (2026-11-30)
+ * Log each workspace when it's released
+
+## v26.3.241 (2026-11-30)
+ * Add Org.deletes_on for scheduling deletion of suspended workspaces
+ * Add deleted_on to globals, labels, topics, LLMs, fields, campaigns and resthooks, written alongside is_active and backfilled
+ * Don't delete a suspended org whose children aren't all suspended
+ * Don't let one org's failure hold up deleting other suspended orgs
+ * Remove released channels migration test and exclude its backfill from coverage
+
+## v26.3.240 (2026-11-30)
+ * Add log_uuids to MsgSegment and include them in a message's logs
+
+## v26.3.239 (2026-11-30)
+ * Remove the WhatsApp HTTP log types and the channel sync logs page
+ * Stop logging Turn.io token refreshes
+ * Drop the Org.is_active and released_on columns
+
+## v26.3.238 (2026-11-30)
+ * Add MsgSegment model for per-part external identifiers of outgoing messages
+ * Remove Org.is_active and released_on from the model, keeping their columns
+
+## v26.3.237 (2026-11-30)
+ * Claim Turn.io channels with an API token instead of login credentials
+ * Use Org.deleted_on to tell whether a workspace is active
+
+## v26.3.236 (2026-11-27)
+ * Add Org.deleted_on, written alongside is_active and backfilled from released_on
+
+## v26.3.235 (2026-11-25)
+ * Return 400s rather than 500s for malformed flow saves, simulator requests and internal API OPTIONS (#7359)
+ * Read airtime transfer logs from DynamoDB and drop HTTPLog.airtime_transfer
+
+## v26.3.234 (2026-11-25)
+ * Drop the Org.deleted_on column (#7356)
+
+## v26.3.233 (2026-11-25)
+ * Pass the workspace to bulk_urn_cache_initialize so contacts and URNs don't load it again (#7351)
+ * Rename delete_released_orgs to purge_deleted_orgs
+ * Move the stamp of when a workspace was purged from Org.deleted_on to purged_on
+
+## v26.3.232 (2026-11-25)
+ * Remove the in-process template sync and its incident type (#7353)
+ * Treat the readonly database connection as a replica of default (#7352)
+ * Drop the APIToken.is_active column (#7278)
+
+## v26.3.231 (2026-11-25)
+ * Remove APIToken.is_active from the model, keeping its column with a default (#7277)
+ * Sync channel templates through mailroom (#7349)
+
+## v26.3.230 (2026-11-24)
+ * Drop SyncEvent now that Android sync history is in DynamoDB (#7348)
+
+## v26.3.229 (2026-11-24)
+ * Read APIToken.deleted_on instead of is_active (#7276)
+
+## v26.3.228 (2026-11-24)
+ * Read an Android channel's sync history from DynamoDB
+ * Add APIToken.deleted_on, written alongside is_active and backfilled
+
+## v26.3.227 (2026-11-24)
+ * Read an Android channel's latest sync from its sync state
+ * Show why a message failed when its workspace was suspended or it had no destination
+ * Share the detail dialog, page chrome and cell helpers across the lists
+
+## v26.3.226 (2026-11-24)
+ * Make Channel.sync_state non-null and default it to an empty object
+ * Don't let restricted or suspended workspaces create child workspaces
+ * Drop orgs_org.is_flagged now that being flagged is a status reason
+ * Require update_fields when saving an existing model
+
+## v26.3.225 (2026-11-24)
+ * Flag knowledge sources pending on every shortcut and article change
+ * Add Channel.sync_state for the latest state of each kind of sync
+ * Give child workspaces a parent reason for a restriction or suspension they share, and signal their changes
+ * Let a modax be marked destructive and use it for suspending a workspace
+ * Dispatch content menu items from one shared function
+ * Fix small bugs in the web components and remove dead code
+
+## v26.3.224 (2026-11-23)
+ * Cancel a workspace's queued messages when it's suspended
+ * Only cascade billing and limits restrictions to child workspaces
+ * Ignore a repeat posterize while the same POST is in flight or the page it led to is loading
+ * Delete AI models from their update modal rather than the list
+ * Render the AI models list like other component list pages
+ * Keep ticket controls a fixed width, ellipsizing the assignee and topic, and test it with a long topic
+ * Show failing channels whose sends today are going through as recovering, with today's failure rate in whole percents
+
+## v26.3.223 (2026-11-23)
+ * Remove the flagged incident type, since being flagged is a restriction, and test its migration and the default incident link
+
+## v26.3.222 (2026-11-23)
+ * Make being flagged a reason for a workspace to be restricted, keeping contact imports blocked and verifying and moving flagged incidents at the same scope as the flag
+ * Test that foreign keys are indexed and drop large indexes made redundant by composites
+ * Drop unused flows_flowstarts_org_created index
+
+## v26.3.221 (2026-11-20)
+ * Run CI against PostgreSQL 18
+
+## v26.3.220 (2026-11-20)
+ * Add index for looking up calls by channel and external ID
+
+## v26.3.219 (2026-11-19)
+ * Let incident types set their own email subject
+ * Move Channels to second in the settings menu
+
+## v26.3.218 (2026-11-19)
+ * Show channel health from failure rates on channel read and list pages
+ * Don't allow contact imports for suspended or flagged workspaces
+ * Add an org_restricted icon and use it for the restricted workspace alert
+ * Add Contact.uuid2 kept in sync with uuid by a trigger
+
+## v26.3.217 (2026-11-19)
+ * Don't allow API token use for suspended workspaces
+ * Only suspend restricted workspaces when given a time to suspend them
+ * Refresh tickets from socket events instead of polling
+ * Drop ArticleCount
+ * Give staff a toggle to see an anonymous workspace's channel logs unredacted
+
+## v26.3.216 (2026-11-19)
+ * Drop contacts_contact.current_flow_id
+ * Let incident types email admins whose address isn't verified
+ * Move help site article views to tallies
+
+## v26.3.215 (2026-11-19)
+ * Remove Contact.current_flow and drop its foreign key constraint
+ * Drop DailyCount
+
+## v26.3.214 (2026-11-19)
+ * Read ticket analytics from tallies
+ * Ignore incidents and notifications whose types aren't registered
+ * Move restriction and suspension incidents to an org status signal
+ * Drop FlowActivityCount
+
+## v26.3.213 (2026-11-18)
+ * Say in suspension emails and incidents that flows started by triggers and campaigns will be stopped
+ * Read the contact's current flow from current_flow_uuid
+ * Stop writing run status counts to flow activity counts
+
+## v26.3.212 (2026-11-18)
+ * Backfill Contact.current_flow_uuid
+ * Read flow run status counts from tallies, including those still buffered in Valkey
+ * Drop the org status columns that status, status_reason and status_changed_on replaced
+
+## v26.3.211 (2026-11-18)
+ * Switch org status to Org.status_reason and Org.status_changed_on
+ * Read status tally totals once per batch of flows
+ * Add Contact.current_flow_uuid
+ * Backfill flow run status tallies from activity counts
+
+## v26.3.210 (2026-11-18)
+ * Rework the ticket list for working through a backlog: keep its width as different tickets open, word the open count on the server, and guard blank contact names
+ * Mark closed tickets with a filled or dashed check and expired tickets with a clock switched off
+ * Assign tickets from the ticket view with the user picker
+ * Keep the chat's search bar off the edges of a framed card
+ * Add Org.status_reason and Org.status_changed_on, written alongside the fields they replace, and backfill them
+ * Add tests for closed links and restricted counts in the ticket list
+
+## v26.3.209 (2026-11-18)
+ * Remove Org.is_suspended and constrain each org status to its own fields
+
+## v26.3.208 (2026-11-18)
+ * Lock each restricted org while deciding whether to suspend it
+
+## v26.3.207 (2026-11-18)
+ * Block sends only for restricted workspaces, and check the blocker server-side
+ * Add Org.write_blocker to block the API's non-send writes for restricted workspaces, with tests for messages and contact writes
+
+## v26.3.206 (2026-11-17)
+ * Let staff reach the workspace grant view without the org_grant permission
+
+## v26.3.205 (2026-11-17)
+ * Open channel log links from message lists, call lists and chat in a sheet
+ * Close a sheet on any click which navigates, and keep its icon when going deeper
+ * Keep a log link's click from the page, so one asking for a new tab gets it
+ * Drop is_active from Team and FlowLabel
+
+## v26.3.204 (2026-11-17)
+ * Add a restricted incident and suspend restricted workspaces once their time is up
+
+## v26.3.203 (2026-11-17)
+ * Remove is_active from templates, Teams and FlowLabels, which are deleted rather than deactivated, with Team and FlowLabel now using deleted_on
+
+## v26.3.202 (2026-11-17)
+ * Add reminders for incidents with a deadline
+ * Check soft deletion consistently between models and API fields, with get_for_org and exclude_deleted replacing get_active_for_org and filter_active
+ * Remove is_active from templates, which are deleted rather than deactivated
+
+## v26.3.201 (2026-11-17)
+ * Show how closed tickets were closed in the ticket list
+ * Add Org.status with active, restricted and suspended states
+ * Drop the sign-offs from notification and account emails
+
+## v26.3.200 (2026-11-17)
+ * Add unsubscribe link to notification emails
+ * Backfill call minute tallies
+
+## v26.3.199 (2026-11-16)
+ * Keep a scrolled list on the items it is showing across a refresh, only scrolling back to the selection if it was in view
+ * Follow a moved selection with the smallest scroll that shows it
+ * Keep the ticket list within its column when a closed ticket has a long name
+
+## v26.3.198 (2026-11-16)
+ * Let users turn off notification emails, with the setting per workspace
+ * Stop writing node counts to flow activity counts
+ * Localize the flow editor's action and node configs
+ * Translate untranslated component strings
+ * Check component strings are extracted and translated
+ * Keep unknown contact statuses and check option names in the localization test
+
+## v26.3.197 (2026-11-16)
+ * Show invitation accepted notifications in the UI as well as by email
+ * Return 400 instead of 500 when deleting a group used by an archived campaign via the API
+ * Ignore deleted triggers when deleting a group via the API
+ * Backfill node tallies and read node counts from them
+ * Remove unused login, password recovery, two-factor and email templates
+ * Bump dnspython from 2.9.0 to 2.9.2
+
 ## v26.3.196 (2026-11-13)
  * Backfill call tallies and show them on channel activity
 

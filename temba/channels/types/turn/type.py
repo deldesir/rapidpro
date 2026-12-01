@@ -4,13 +4,11 @@ import logging
 import requests
 
 from django.forms import ValidationError
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from temba.channels.models import Channel, ChannelType
-from temba.channels.types.turn.views import ClaimView
+from temba.channels.types.turn.views import ClaimView, UpdateForm
 from temba.contacts.models import URN
-from temba.request_logs.models import HTTPLog
 
 CONFIG_FB_BUSINESS_ID = "fb_business_id"
 CONFIG_FB_ACCESS_TOKEN = "fb_access_token"
@@ -47,12 +45,25 @@ class TurnType(ChannelType):
         "approved by Meta."
     ) % {"link": '<a target="_blank" href="https://www.turn.io/">Turn.io</a>'}
     claim_view = ClaimView
+    update_form = UpdateForm
 
     def get_headers(self, channel):
         return {
             "Authorization": "Bearer %s" % channel.config[Channel.CONFIG_AUTH_TOKEN],
             "Content-Type": "application/json",
         }
+
+    def check_credentials(self, config: dict) -> bool:
+        try:
+            response = requests.get(
+                config[Channel.CONFIG_BASE_URL] + "/v1/settings/application",
+                headers={"Authorization": "Bearer %s" % config[Channel.CONFIG_AUTH_TOKEN]},
+                timeout=10,
+            )
+        except requests.RequestException:
+            return False
+
+        return response.status_code == 200
 
     def activate(self, channel):
         receive_url = channel.courier_url("receive")
@@ -84,43 +95,16 @@ class TurnType(ChannelType):
         if resp.status_code != 200:
             raise ValidationError(_("Unable to remove webhooks: %(resp)s"), params={"resp": resp.text})
 
-    def fetch_templates(self, channel) -> list:
-        # Retrieve the template domain, fallback to the default for channels that have been setup earlier for backwards
-        # compatibility
-        facebook_template_domain = channel.config.get(CONFIG_FB_TEMPLATE_LIST_DOMAIN, "graph.facebook.com")
-        facebook_business_id = channel.config.get(CONFIG_FB_BUSINESS_ID)
-        facebook_template_api_version = channel.config.get(CONFIG_FB_TEMPLATE_API_VERSION, "v14.0")
-        url = TEMPLATE_LIST_URL % (facebook_template_domain, facebook_template_api_version, facebook_business_id)
-        templates = []
-
-        while url:
-            start = timezone.now()
-            try:
-                response = requests.get(
-                    url, params={"access_token": channel.config[CONFIG_FB_ACCESS_TOKEN], "limit": 255}
-                )
-                response.raise_for_status()
-                HTTPLog.from_response(
-                    HTTPLog.WHATSAPP_TEMPLATES_SYNCED, response, start, timezone.now(), channel=channel
-                )
-
-                templates.extend(response.json()["data"])
-                url = response.json().get("paging", {}).get("next", None)
-            except requests.RequestException as e:
-                HTTPLog.from_exception(HTTPLog.WHATSAPP_TEMPLATES_SYNCED, e, start, channel=channel)
-                raise e
-
-        return templates
-
     def get_redact_values(self, channel) -> tuple:
         """
         Gets the values to redact from logs
         """
-        credentials_base64 = base64.b64encode(
-            f"{channel.config[Channel.CONFIG_USERNAME]}:{channel.config[Channel.CONFIG_PASSWORD]}".encode()
-        ).decode()
-        return (
-            channel.config[CONFIG_FB_ACCESS_TOKEN],
-            channel.config[Channel.CONFIG_PASSWORD],
-            credentials_base64,
-        )
+        values = [channel.config[Channel.CONFIG_AUTH_TOKEN], channel.config[CONFIG_FB_ACCESS_TOKEN]]
+
+        # channels claimed with login credentials rather than an API token
+        username = channel.config.get(Channel.CONFIG_USERNAME)
+        password = channel.config.get(Channel.CONFIG_PASSWORD)
+        if username and password:
+            values += [password, base64.b64encode(f"{username}:{password}".encode()).decode()]
+
+        return tuple(values)

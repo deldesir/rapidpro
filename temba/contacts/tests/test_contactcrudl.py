@@ -14,7 +14,7 @@ from temba.contacts.models import Contact, ContactExport, ContactField, ContactG
 from temba.locations.models import AdminBoundary
 from temba.mailroom.client.types import Exclusions
 from temba.msgs.models import Media
-from temba.orgs.models import Export, OrgMembership, OrgRole
+from temba.orgs.models import Export, Org, OrgMembership, OrgRole
 from temba.schedules.models import Schedule
 from temba.tests import CRUDLTestMixin, MockResponse, TembaTest, matchers, mock_mailroom
 from temba.tests.engine import MockSessionWriter
@@ -521,6 +521,12 @@ class ContactCRUDLTest(CRUDLTestMixin, TembaTest):
         self.assertContains(response, "temba-card-layout")
         self.assertContains(response, "temba-page-header")
         self.assertContains(response, '-temba-button-clicked="handleFieldSearch"')
+
+        # the contact's name heads their chat card, the same header as on the tickets page
+        self.assertContains(response, '<div slot="header" class="contact-header">')
+        self.assertContains(response, f'contact="{joe.uuid}"')
+        self.assertNotContains(response, "temba-header-bar")
+        self.assertNotContains(response, "back-button")
         self.assertContains(response, "evt.detail.key === undefined")
         self.assertNotContains(response, "temba-tabs")
 
@@ -625,6 +631,18 @@ class ContactCRUDLTest(CRUDLTestMixin, TembaTest):
             ),
             mr_mocks.calls["msg_send"][-1],
         )
+
+        # can't send if workspace is restricted
+        self.org.restrict(Org.RESTRICTED_STAFF)
+
+        response = self.client.post(
+            chat_url, {"text": "Hello", "ticket": str(ticket.uuid)}, content_type="application/json"
+        )
+        self.assertEqual(400, response.status_code)
+        self.assertEqual({"error": str(Org.BLOCKER_RESTRICTED)}, response.json())
+        self.assertEqual(2, len(mr_mocks.calls["msg_send"]))
+
+        self.org.reactivate()
 
         # can't send to contact in a different org
         self.login(self.admin2)
@@ -1601,7 +1619,7 @@ class ContactCRUDLTest(CRUDLTestMixin, TembaTest):
             schedule=Schedule.create(self.org, timezone.now() + timedelta(days=4), Schedule.REPEAT_NEVER),
         )
         paused_bcast.schedule.is_paused = True
-        paused_bcast.schedule.save()
+        paused_bcast.schedule.save(update_fields=("is_paused",))
 
         # a paused scheduled trigger - should be excluded
         paused_trigger = Trigger.create(
@@ -1613,7 +1631,7 @@ class ContactCRUDLTest(CRUDLTestMixin, TembaTest):
         )
         paused_trigger.contacts.add(contact)
         paused_trigger.schedule.is_paused = True
-        paused_trigger.schedule.save()
+        paused_trigger.schedule.save(update_fields=("is_paused",))
 
         future = self.requestView(timeline_url, self.admin).json()["future"]
         messages = [e.get("message") for e in future if e["type"] == "scheduled_broadcast"]
@@ -1849,7 +1867,7 @@ class ContactCRUDLTest(CRUDLTestMixin, TembaTest):
         self.assertEqual(302, response.status_code)
 
         contact.refresh_from_db()
-        self.assertIsNone(contact.current_flow)
+        self.assertIsNone(contact.current_flow_uuid)
 
         # can't interrupt contact in other org
         other_contact_interrupt = reverse("contacts.contact_interrupt", args=[other_org_contact.uuid])
@@ -1858,7 +1876,7 @@ class ContactCRUDLTest(CRUDLTestMixin, TembaTest):
 
         # contact should be unchanged
         other_org_contact.refresh_from_db()
-        self.assertIsNotNone(other_org_contact.current_flow)
+        self.assertIsNotNone(other_org_contact.current_flow_uuid)
 
     @mock_mailroom
     def test_delete(self, mr_mocks):

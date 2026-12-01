@@ -2,7 +2,31 @@
 {% load i18n contacts temba humanize %}
 
 {% block content %}
-  <div class="log-view">
+  {% if is_sheet %}
+    {# the header a sheet takes when whatever opened it leaves that to the view, e.g. a message's log link #}
+    <template data-sheet-chrome data-header="{% blocktrans trimmed with channel=object.name %}{{ channel }} Log{% endblocktrans %}" data-subtitle="{% trans "Logs are kept for 7 days." %}">
+      <temba-channel-logo type="{{ object.channel_type }}" name="{{ object.type.name }}" size="28"></temba-channel-logo>
+    </template>
+  {% endif %}
+  <div class="log-view" data-log-root>
+    {% if can_break %}
+      <div class="log-owner">
+        <span>
+          {% if unredacted %}
+            {% trans "Showing these logs unredacted." %}
+          {% else %}
+            {% trans "These logs are redacted as this workspace is anonymous." %}
+          {% endif %}
+        </span>
+        <a href="{{ request.path }}{% if not unredacted %}?break=1{% endif %}" class="dash-link" data-log-break>
+          {% if unredacted %}
+            {% trans "Redact" context "button to hide contact details in logs again" %}
+          {% else %}
+            {% trans "Show unredacted" %}
+          {% endif %}
+        </a>
+      </div>
+    {% endif %}
     {% if msg or call %}
       {# the message or call these are the logs of #}
       <div class="log-owner">
@@ -29,40 +53,68 @@
       </div>
     {% endif %}
     {% for log in logs %}
-      <div class="log-view">
-        <div class="log-summary">
-          <span class="log-summary-title">{{ log.type_display }}</span>
-          <span class="dash-pill {% if log.is_error %}bad{% else %}good{% endif %}">
-            {% if log.is_error %}
-              {% trans "Error" %}
-            {% else %}
-              {% trans "OK" %}
-            {% endif %}
-          </span>
-          <span class="log-summary-meta">
-            <span>{{ log.elapsed_ms|intcomma }} ms</span>
-            <temba-date value="{{ log.created_on }}" display="timedate"></temba-date>
-          </span>
-        </div>
-        {% if log.errors %}
-          <div class="log-errors">
-            {% for err in log.errors %}
-              <div class="log-error">
-                <temba-icon name="error" size="1.1"></temba-icon>
-                <div>
-                  {{ err.message }}
-                  {% if err.ref_url %}
-                    <a href="{{ err.ref_url }}" target="_blank" rel="noopener">{% trans "Learn more" %}</a>
-                  {% endif %}
-                </div>
-              </div>
-            {% endfor %}
-          </div>
-        {% endif %}
-        {% for http_log in log.http_logs %}
-          {% include "includes/http_log.html" with log=http_log %}
-        {% endfor %}
-      </div>
+      {% include "includes/svc_log.html" %}
     {% endfor %}
   </div>
+  {% if can_break and is_sheet %}
+    {# shown over a page, the toggle swaps the logs in place rather than leaving for a page of their own #}
+    <script>
+      (function() {
+        var wire = function(root) {
+          var toggle = root && root.querySelector("[data-log-break]");
+          if (!toggle) {
+            return;
+          }
+          toggle.addEventListener("click", function(event) {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+              return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+
+            var url = toggle.getAttribute("href");
+            var headers = {
+              "X-Temba-Spa": "1",
+              "X-Temba-Sheet": "1",
+              "X-Requested-With": "XMLHttpRequest"
+            };
+            if (window.workspace && window.workspace.uuid) {
+              headers["X-Temba-Workspace"] = window.workspace.uuid;
+            }
+
+            fetch(url, {
+              headers: headers
+            }).then(function(response) {
+              return response.ok ? response.text() : Promise.reject(response);
+            }).then(function(body) {
+              // whatever is showing the logs may have moved on to something else by now
+              if (!root.isConnected) {
+                return;
+              }
+              var fresh = new DOMParser().parseFromString(body, "text/html").querySelector("[data-log-root]");
+              if (!fresh) {
+                return Promise.reject();
+              }
+              fresh = document.importNode(fresh, true);
+              root.replaceWith(fresh);
+              wire(fresh);
+
+              // the toggle that had focus is gone, so give it to the one replacing it
+              var replacement = fresh.querySelector("[data-log-break]");
+              if (replacement) {
+                replacement.focus();
+              }
+            }).catch(function() {
+              if (root.isConnected) {
+                document.location = url;
+              }
+            });
+          });
+        };
+
+        // the logs are the element just before this script
+        wire(document.currentScript.previousElementSibling);
+      })();
+    </script>
+  {% endif %}
 {% endblock content %}

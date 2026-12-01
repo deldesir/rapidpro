@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from temba.orgs.models import Org, OrgRole
 from temba.utils import audit
-from temba.utils.models import CreatedByMixin, JSONAsTextField, ModifiedByMixin, SoftDeleteMixin
+from temba.utils.models import CreatedByMixin, DeletedOnMixin, JSONAsTextField, ModifiedByMixin, SoftDeleteMixin
 from temba.utils.text import generate_secret
 
 logger = logging.getLogger(__name__)
@@ -120,6 +120,7 @@ class Resthook(CreatedByMixin, ModifiedByMixin, SoftDeleteMixin):
     )
 
     slug = models.SlugField(help_text=_("A simple label for this event"))
+    deleted_on = models.DateTimeField(null=True)
 
     @classmethod
     def get_or_create(cls, org, slug, user):
@@ -146,8 +147,9 @@ class Resthook(CreatedByMixin, ModifiedByMixin, SoftDeleteMixin):
 
         # then ourselves
         self.is_active = False
+        self.deleted_on = timezone.now()
         self.modified_by = user
-        self.save(update_fields=["is_active", "modified_on", "modified_by"])
+        self.save(update_fields=["is_active", "deleted_on", "modified_on", "modified_by"])
 
     def delete(self):
         self.subscribers.all().delete()
@@ -203,7 +205,7 @@ class WebHookEvent(models.Model):
     created_on = models.DateTimeField(default=timezone.now)
 
 
-class APIToken(models.Model):
+class APIToken(DeletedOnMixin):
     """
     An org+user specific access token for the API
     """
@@ -215,7 +217,6 @@ class APIToken(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="api_tokens")
     created = models.DateTimeField(default=timezone.now)
     last_used_on = models.DateTimeField(null=True)
-    is_active = models.BooleanField(default=True)
 
     @classmethod
     def create(cls, org, user):
@@ -240,8 +241,8 @@ class APIToken(models.Model):
         return [k.decode() for k in r.spop("api_tokens_used", r.scard("api_tokens_used"))]
 
     def release(self, user=None):
-        self.is_active = False
-        self.save(update_fields=("is_active",))
+        self.deleted_on = timezone.now()
+        self.save(update_fields=("deleted_on",))
 
         audit.record("api_token.released", user=self.user, org=self.org, actor=user, token=self.key[:4])
 

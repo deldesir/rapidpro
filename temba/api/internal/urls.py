@@ -2,8 +2,9 @@ from rest_framework.urlpatterns import format_suffix_patterns
 
 from django.urls import re_path
 
+from temba.ai.api import AIModelsEndpoint
 from temba.campaigns.api import CampaignsEndpoint
-from temba.channels.api import ChannelHTTPLogsEndpoint, ChannelLogsEndpoint, ChannelsEndpoint
+from temba.channels.api import ChannelLogsEndpoint, ChannelsEndpoint
 from temba.contacts.api import ContactsEndpoint
 from temba.flows.api import FlowLabelsEndpoint, FlowsEndpoint
 from temba.ivr.api import CallsEndpoint
@@ -23,13 +24,13 @@ from .views import (
 
 urlpatterns = [
     # ========== endpoints A-Z ===========
+    re_path(r"^ai_models$", AIModelsEndpoint.as_view(), name="api.internal.ai_models"),
     re_path(r"^articles$", ArticlesEndpoint.as_view(), name="api.internal.articles"),
     re_path(r"^assets$", AssetsEndpoint.as_view(), name="api.internal.assets"),
     re_path(r"^broadcasts$", BroadcastsEndpoint.as_view(), name="api.internal.broadcasts"),
     re_path(r"^calls$", CallsEndpoint.as_view(), name="api.internal.calls"),
     re_path(r"^campaigns$", CampaignsEndpoint.as_view(), name="api.internal.campaigns"),
     re_path(r"^channel_logs$", ChannelLogsEndpoint.as_view(), name="api.internal.channel_logs"),
-    re_path(r"^channel_http_logs$", ChannelHTTPLogsEndpoint.as_view(), name="api.internal.channel_http_logs"),
     re_path(r"^channels$", ChannelsEndpoint.as_view(), name="api.internal.channels"),
     re_path(r"^contacts$", ContactsEndpoint.as_view(), name="api.internal.contacts"),
     re_path(r"^flow_labels$", FlowLabelsEndpoint.as_view(), name="api.internal.flow_labels"),

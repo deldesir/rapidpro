@@ -7,8 +7,16 @@ from django.test import TestCase
 
 from temba.contacts.models import Contact
 from temba.tests import TembaTest
+from temba.tickets.models import Team, Ticket
 
-from .base import delete_in_batches, patch_queryset_count, update_if_changed
+from .base import (
+    changed_fields,
+    delete_in_batches,
+    exclude_deleted,
+    field_values,
+    patch_queryset_count,
+    update_if_changed,
+)
 from .es import SearchSliceQuerySet
 from .fields import JSONAsTextField
 
@@ -85,12 +93,7 @@ class ModelsTest(TembaTest):
         group = self.create_group("Testers", contacts=[])
         modified_on = group.modified_on
 
-        # saving all fields bumps modified_on
-        group.save()
-        self.assertGreater(group.modified_on, modified_on)
-        modified_on = group.modified_on
-
-        # as does saving specific fields that include it
+        # saving specific fields that include it bumps modified_on
         group.name = "Testers 2"
         group.save(update_fields=("name", "modified_on"))
         self.assertGreater(group.modified_on, modified_on)
@@ -100,6 +103,35 @@ class ModelsTest(TembaTest):
         group.name = "Testers 3"
         group.save(update_fields=("name",))
         self.assertEqual(modified_on, group.modified_on)
+
+    def test_require_update_fields(self):
+        group = self.create_group("Testers", contacts=[])
+        group.name = "Testers 2"
+
+        with self.assertRaises(AssertionError):
+            group.save()
+
+        # unless the model allows it
+        self.admin.first_name = "Andy"
+        self.admin.save()
+
+        before = field_values(group)
+        group.name = "Testers 3"
+        self.assertEqual(["name"], changed_fields(group, before))
+
+    def test_exclude_deleted(self):
+        team1 = Team.create(self.org, self.admin, "Sales")
+        team2 = Team.create(self.org, self.admin, "Support")
+        team2.release(self.admin)
+        self.assertEqual({team1}, set(exclude_deleted(Team.objects.filter(id__in=(team1.id, team2.id)))))
+
+        contact1 = self.create_contact("Ann", phone="+16055741111")
+        contact2 = self.create_contact("Bob", phone="+16055742222")
+        Contact.objects.filter(id=contact2.id).update(is_active=False)
+        self.assertEqual({contact1}, set(exclude_deleted(Contact.objects.filter(id__in=(contact1.id, contact2.id)))))
+
+        tickets = Ticket.objects.all()
+        self.assertIs(tickets, exclude_deleted(tickets))  # can't be soft deleted
 
 
 class SearchSliceQuerySetTest(TembaTest):
@@ -348,7 +380,7 @@ class TestJSONAsTextField(TestCase):
             self.assertEqual({"foo": "bar"}, obj.field)
 
             obj.field = {"zed": "doh"}
-            obj.save()
+            obj.save(update_fields=("field",))
 
             self.assertEqual({"zed": "doh"}, JsonModelTestDefault.objects.first().field)
 

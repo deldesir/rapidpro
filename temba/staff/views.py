@@ -19,17 +19,24 @@ from temba.orgs.views import switch_to_org
 from temba.users.models import User
 from temba.utils import audit
 from temba.utils.fields import SelectMultipleWidget
-from temba.utils.views.mixins import ComponentFormMixin, ContextMenuMixin, ModalFormMixin, SpaMixin, StaffOnlyMixin
+from temba.utils.views.mixins import (
+    ComponentFormMixin,
+    ContextMenuMixin,
+    ModalFormMixin,
+    ScopedUpdateMixin,
+    SpaMixin,
+    StaffOnlyMixin,
+)
 
 
 class OrgCRUDL(SmartCRUDL):
     model = Org
-    actions = ("read", "update", "list", "service")
+    actions = ("read", "update", "suspend", "list", "service")
 
     class Read(StaffOnlyMixin, SpaMixin, ContextMenuMixin, SmartReadView):
         def build_context_menu(self, menu):
             obj = self.get_object()
-            if not obj.is_active:
+            if obj.deleted_on:
                 return
 
             menu.add_modax(
@@ -41,16 +48,21 @@ class OrgCRUDL(SmartCRUDL):
                 on_submit="handleWorkspaceUpdated()",
             )
 
-            if not obj.is_flagged:
-                menu.add_url_post(_("Flag"), f"{reverse('staff.org_update', args=[obj.id])}?action=flag")
-            else:
+            # flagging is only done by automated checks, and only unflagging lifts it
+            if obj.status == Org.STATUS_ACTIVE:
+                menu.add_url_post(_("Restrict"), f"{reverse('staff.org_update', args=[obj.id])}?action=restrict")
+            if obj.status != Org.STATUS_SUSPENDED:
+                menu.add_modax(
+                    _("Suspend"),
+                    "suspend-workspace",
+                    reverse("staff.org_suspend", args=[obj.id]),
+                    title=_("Suspend"),
+                    destructive=True,
+                )
+            if obj.is_flagged:
                 menu.add_url_post(_("Unflag"), f"{reverse('staff.org_update', args=[obj.id])}?action=unflag")
-
-            if not obj.is_child:
-                if not obj.is_suspended:
-                    menu.add_url_post(_("Suspend"), f"{reverse('staff.org_update', args=[obj.id])}?action=suspend")
-                else:
-                    menu.add_url_post(_("Unsuspend"), f"{reverse('staff.org_update', args=[obj.id])}?action=unsuspend")
+            elif obj.status != Org.STATUS_ACTIVE:
+                menu.add_url_post(_("Reactivate"), f"{reverse('staff.org_update', args=[obj.id])}?action=reactivate")
 
             if not obj.is_verified:
                 menu.add_url_post(_("Verify"), f"{reverse('staff.org_update', args=[obj.id])}?action=verify")
@@ -73,21 +85,41 @@ class OrgCRUDL(SmartCRUDL):
                     users_roles.append(dict(role_display=role.display_plural, users=role_users))
 
             context["users_roles"] = users_roles
-            context["children"] = Org.objects.filter(parent=org, is_active=True).order_by("-created_on", "name")
+            context["children"] = Org.objects.filter(parent=org, deleted_on=None).order_by("-created_on", "name")
             return context
+
+    class Suspend(StaffOnlyMixin, ModalFormMixin, ScopedUpdateMixin, SmartUpdateView):
+        """
+        Suspends a workspace, after warning that it cancels the messages waiting to be sent on its channels
+        """
+
+        fields = ()
+        success_url = "id@staff.org_read"
+        submit_button_name = _("Suspend")
+
+        def derive_title(self):
+            return None
+
+        def save(self, obj):
+            obj.suspend(Org.RESTRICTED_STAFF)
+            audit.record("workspace.suspend", org=obj)
+            return obj
 
     class List(StaffOnlyMixin, SpaMixin, SmartListView):
         fields = ("name", "owner", "timezone", "created_on")
         default_order = ("-created_on",)
         search_fields = ("name__icontains", "created_by__email__iexact", "config__icontains")
         link_fields = ("name", "owner")
+        UNSUSPENDED = (Org.STATUS_ACTIVE, Org.STATUS_RESTRICTED)
+
         filters = (
             ("all", _("All"), dict(), ("-created_on",)),
-            ("anon", _("Anonymous"), dict(is_anon=True, is_suspended=False), None),
+            ("anon", _("Anonymous"), dict(is_anon=True, status__in=UNSUSPENDED), None),
             ("internal", _("Internal"), dict(is_internal=True), None),
-            ("flagged", _("Flagged"), dict(is_flagged=True, is_suspended=False), None),
-            ("suspended", _("Suspended"), dict(is_suspended=True), None),
-            ("verified", _("Verified"), dict(config__verified=True, is_suspended=False), None),
+            ("flagged", _("Flagged"), dict(status=Org.STATUS_RESTRICTED, status_reason=Org.RESTRICTED_FLAGGED), None),
+            ("restricted", _("Restricted"), dict(status=Org.STATUS_RESTRICTED), None),
+            ("suspended", _("Suspended"), dict(status=Org.STATUS_SUSPENDED), None),
+            ("verified", _("Verified"), dict(config__verified=True, status__in=UNSUSPENDED), None),
         )
 
         @csrf_exempt
@@ -114,7 +146,7 @@ class OrgCRUDL(SmartCRUDL):
             return f"{owner.name} ({owner.email})"
 
         def derive_queryset(self, **kwargs):
-            qs = super().derive_queryset(**kwargs).filter(is_active=True)
+            qs = super().derive_queryset(**kwargs).filter(deleted_on=None)
             filter = self.get_filter()
             if filter:
                 _, _, filter_kwargs, ordering = filter
@@ -124,7 +156,7 @@ class OrgCRUDL(SmartCRUDL):
                 else:
                     qs = qs.order_by(*self.default_order)
             else:
-                qs = qs.filter(is_suspended=False).order_by(*self.default_order)
+                qs = qs.exclude(status=Org.STATUS_SUSPENDED).order_by(*self.default_order)
 
             return qs
 
@@ -144,11 +176,10 @@ class OrgCRUDL(SmartCRUDL):
                 return reverse("staff.user_update", args=[owner.pk])
             return super().lookup_field_link(context, field, obj)
 
-    class Update(StaffOnlyMixin, ModalFormMixin, ComponentFormMixin, SmartUpdateView):
-        ACTION_FLAG = "flag"
+    class Update(StaffOnlyMixin, ModalFormMixin, ComponentFormMixin, ScopedUpdateMixin, SmartUpdateView):
         ACTION_UNFLAG = "unflag"
-        ACTION_SUSPEND = "suspend"
-        ACTION_UNSUSPEND = "unsuspend"
+        ACTION_RESTRICT = "restrict"
+        ACTION_REACTIVATE = "reactivate"
         ACTION_VERIFY = "verify"
 
         class Form(forms.ModelForm):
@@ -228,14 +259,12 @@ class OrgCRUDL(SmartCRUDL):
                 action = request.POST["action"]
                 obj = self.get_object()
 
-                if action == self.ACTION_FLAG:
-                    obj.flag()
-                elif action == self.ACTION_UNFLAG:
+                if action == self.ACTION_UNFLAG:
                     obj.unflag()
-                elif action == self.ACTION_SUSPEND:
-                    obj.suspend()
-                elif action == self.ACTION_UNSUSPEND:
-                    obj.unsuspend()
+                elif action == self.ACTION_RESTRICT:
+                    obj.restrict(Org.RESTRICTED_STAFF)
+                elif action == self.ACTION_REACTIVATE:
+                    obj.reactivate()
                 elif action == self.ACTION_VERIFY:
                     obj.verify()
                 else:
@@ -275,14 +304,14 @@ class OrgCRUDL(SmartCRUDL):
 
             def __init__(self, *args, **kwargs):
                 super().__init__(**kwargs)
-                self.fields["other_org"].queryset = Org.objects.filter(is_active=True)
+                self.fields["other_org"].queryset = Org.objects.filter(deleted_on=None)
 
         form_class = ServiceForm
         fields = ("other_org", "next")
 
         def get_context_data(self, **kwargs):
             context = super().get_context_data(**kwargs)
-            context["other_org"] = Org.objects.filter(is_active=True, id=self.request.GET.get("other_org")).first()
+            context["other_org"] = Org.objects.filter(deleted_on=None, id=self.request.GET.get("other_org")).first()
             context["next"] = self.request.GET.get("next", "")
             return context
 
@@ -336,7 +365,9 @@ class UserCRUDL(SmartCRUDL):
                 _("Delete"), "user-delete", reverse("staff.user_delete", args=[obj.id]), title=_("Delete User")
             )
 
-    class Update(StaffOnlyMixin, ModalFormMixin, ComponentFormMixin, ContextMenuMixin, SmartUpdateView):
+    class Update(
+        StaffOnlyMixin, ModalFormMixin, ComponentFormMixin, ContextMenuMixin, ScopedUpdateMixin, SmartUpdateView
+    ):
         ACTION_VERIFY = "verify"
         ACTION_UNVERIFY = "unverify"
         ACTION_DISABLE_MFA = "disable-mfa"

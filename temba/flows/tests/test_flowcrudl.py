@@ -383,7 +383,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # test ivr flow creation
         self.channel.role = "SRCA"
-        self.channel.save()
+        self.channel.save(update_fields=("role",))
 
         response = self.client.post(
             create_url,
@@ -669,7 +669,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # create a flow with ongoing runs
         flow4 = self.create_flow("Flow 4")
-        flow4.counts.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=10)
+        flow4.tallies.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=10)
 
         # try to archive flow with ongoing runs
         response = self.client.post(list_url, {"action": "archive", "objects": str(flow4.uuid)})
@@ -1039,6 +1039,14 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         response = self.client.post(revisions_url, definition, content_type="application/json")
         self.assertResponseError(response, "description", "Your flow has been upgraded to the latest version")
 
+        # malformed bodies are rejected rather than erroring
+        del definition[Flow.DEFINITION_SPEC_VERSION]
+        for body in ("not json", "[]", definition, {**definition, Flow.DEFINITION_SPEC_VERSION: None}):
+            response = self.client.post(
+                revisions_url, body if isinstance(body, str) else json.dumps(body), content_type="application/json"
+            )
+            self.assertResponseError(response, "description", "Your flow failed validation")
+
     @mock_mailroom
     def test_preview_start(self, mr_mocks):
         flow = self.create_flow("Test Flow")
@@ -1145,7 +1153,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         )
 
         # flagged orgs should block
-        self.org.unsuspend()
+        self.org.reactivate()
         self.org.flag()
         mr_mocks.flow_start_preview(query="age > 30", total=2)
         response = self.client.post(preview_url, {"query": "age > 30"}, content_type="application/json")
@@ -1366,12 +1374,12 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # change our channel to use a whatsapp scheme
         self.channel.schemes = [URN.WHATSAPP_SCHEME]
-        self.channel.save()
+        self.channel.save(update_fields=("schemes",))
         assert_features({"auto_translate", "messaging", "whatsapp", "airtime", "resthook"})
 
         # change our channel to use a facebook scheme
         self.channel.schemes = [URN.FACEBOOK_SCHEME]
-        self.channel.save()
+        self.channel.save(update_fields=("schemes",))
         assert_features({"auto_translate", "messaging", "airtime", "resthook"})
 
         self.setUpLocations()
@@ -1381,12 +1389,17 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         # make our channel one that can also make and answer calls
         self.channel.schemes = [URN.TEL_SCHEME]
         self.channel.role = "SRCA"
-        self.channel.save()
+        self.channel.save(
+            update_fields=(
+                "schemes",
+                "role",
+            )
+        )
         assert_features({"auto_translate", "messaging", "ivr", "airtime", "resthook", "locations"})
 
         # or make it receive only
         self.channel.role = "R"
-        self.channel.save()
+        self.channel.save(update_fields=("role",))
         assert_features({"auto_translate", "airtime", "resthook", "locations"})
 
         # configure SMTP for flow emails
@@ -1437,7 +1450,12 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         # change our channel to use a whatsapp scheme
         self.channel.schemes = [URN.WHATSAPP_SCHEME]
         self.channel.channel_type = "TWA"
-        self.channel.save()
+        self.channel.save(
+            update_fields=(
+                "schemes",
+                "channel_type",
+            )
+        )
 
         mr_mocks.flow_start_preview(query="age > 30", total=2)
         response = self.client.post(
@@ -1452,7 +1470,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         self.assertEqual(response.json()["warnings"], [])
 
         self.channel.channel_type = "WAC"
-        self.channel.save()
+        self.channel.save(update_fields=("channel_type",))
 
         # clear dependencies, this will cause our flow to look like it isn't using templates
         flow.info["dependencies"] = []
@@ -1688,6 +1706,19 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
             ),
         )
 
+        # restricted and suspended orgs can't start flows even if the page didn't stop them
+        for block in (lambda: self.org.restrict(Org.RESTRICTED_STAFF), self.org.suspend):
+            block()
+            self.assertUpdateSubmit(
+                start_url,
+                self.admin,
+                {"flow": flow.id, "contact_search": get_contact_search(query=query)},
+                form_errors={"contact_search": str(self.org.send_blocker)},
+                object_unchanged=flow,
+            )
+
+        self.assertEqual(2, len(mr_mocks.calls["flow_start"]))
+
     @mock_mailroom
     def test_start_seeded_contact(self, mr_mocks):
         contact = self.create_contact("Bob", phone="+593979099111")
@@ -1704,8 +1735,8 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         self.assertNotIn("current_flow", attrs)
 
         # if the contact is in a flow, that's passed to the widget so it can ask for confirmation
-        contact.current_flow = current
-        contact.save(update_fields=("current_flow",))
+        contact.current_flow_uuid = current.uuid
+        contact.save(update_fields=("current_flow_uuid",))
 
         response = self.assertUpdateFetch(start_url, [self.admin], form_fields=["flow", "contact_search"])
         attrs = response.context["form"].fields["contact_search"].widget.attrs
@@ -1976,18 +2007,18 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         # with run data
         from temba.flows.models import FlowRun
 
-        flow1.counts.create(scope=f"status:{FlowRun.STATUS_ACTIVE}", count=5)
-        flow1.counts.create(scope=f"status:{FlowRun.STATUS_COMPLETED}", count=3)
-        flow1.counts.create(scope=f"status:{FlowRun.STATUS_EXPIRED}", count=1)
+        flow1.tallies.create(scope=f"status:{FlowRun.STATUS_ACTIVE}", count=5)
+        flow1.tallies.create(scope=f"status:{FlowRun.STATUS_COMPLETED}", count=3)
+        flow1.tallies.create(scope=f"status:{FlowRun.STATUS_EXPIRED}", count=1)
 
         response = self.requestView(progress_url, self.admin)
         resp_data = response.json()["data"]
         self.assertEqual([5, 3, 1, 0], resp_data["datasets"][0]["data"])
 
         # test additional status types for complete coverage
-        flow1.counts.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=2)
-        flow1.counts.create(scope=f"status:{FlowRun.STATUS_FAILED}", count=1)
-        flow1.counts.create(scope=f"status:{FlowRun.STATUS_INTERRUPTED}", count=3)
+        flow1.tallies.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=2)
+        flow1.tallies.create(scope=f"status:{FlowRun.STATUS_FAILED}", count=1)
+        flow1.tallies.create(scope=f"status:{FlowRun.STATUS_INTERRUPTED}", count=3)
 
         response = self.requestView(progress_url, self.admin)
         resp_data = response.json()["data"]
@@ -2114,8 +2145,8 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         seg2 = FlowTally.segment_scope("1fff74f4-c81f-4f4c-a03d-58d113c17da1", "400d6b5e-c963-42a1-a06c-50bb9b1e38b1")
         seg3 = FlowTally.segment_scope("a4fe3ada-b062-47e4-be58-bcbe1bca31b4", "01c175da-d23d-40a4-a845-c4a9bb4b481a")
 
-        flow1.counts.create(scope="node:01c175da-d23d-40a4-a845-c4a9bb4b481a", count=4)
-        flow1.counts.create(scope="node:400d6b5e-c963-42a1-a06c-50bb9b1e38b1", count=5)
+        flow1.tallies.create(scope=FlowTally.node_scope("01c175da-d23d-40a4-a845-c4a9bb4b481a"), count=4)
+        flow1.tallies.create(scope=FlowTally.node_scope("400d6b5e-c963-42a1-a06c-50bb9b1e38b1"), count=5)
 
         flow1.tallies.create(scope=seg1, count=9)
         flow1.tallies.create(scope=seg2, count=3)
@@ -2414,6 +2445,18 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         self.login(self.admin)
         simulate_url = reverse("flows.flow_simulate", args=[flow.uuid])
 
+        # requests without a contact and a trigger or resume are rejected
+        for body in (
+            [],
+            {"contact": payload["contact"]},
+            {"trigger": {"type": "manual"}},
+            {"contact": payload["contact"], "trigger": "manual"},
+            {"contact": payload["contact"], "resume": {}},
+        ):
+            response = self.client.post(simulate_url, json.dumps(body), content_type="application/json")
+            self.assertEqual(400, response.status_code)
+            self.assertEqual("error", response.json()["status"])
+
         # a mailroom error becomes a 500
         mr_mocks.exception(mailroom.RequestException("sim/start", {}, MockJsonResponse(400, {"error": "boom"})))
 
@@ -2565,7 +2608,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         self.assertNotContains(response, '<input type="submit"')
 
         # add some waiting contacts
-        flow.counts.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=15)
+        flow.tallies.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=15)
 
         # fetch should now show the count
         response = self.assertUpdateFetch(interrupt_url, [self.admin], form_fields=("archive",))
@@ -2598,7 +2641,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # create a new flow used by a campaign
         campaign_flow = self.create_flow("Campaign Flow")
-        campaign_flow.counts.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=10)
+        campaign_flow.tallies.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=10)
         group = self.create_group("Reporters", contacts=[])
         campaign = Campaign.create(self.org, self.admin, "Reminders", group)
         registered = self.create_field("registered", "Registered", value_type="D")
@@ -2626,7 +2669,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         # test blocking when an interruption is already in progress
         r = get_valkey_connection()
         in_progress_flow = self.create_flow("In Progress Flow")
-        in_progress_flow.counts.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=5)
+        in_progress_flow.tallies.create(scope=f"status:{FlowRun.STATUS_WAITING}", count=5)
         in_progress_url = reverse("flows.flow_interrupt", args=[in_progress_flow.uuid])
 
         # set the redis key to indicate an interruption is in progress

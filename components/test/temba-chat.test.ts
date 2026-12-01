@@ -9,6 +9,7 @@ import {
   TypingEvent
 } from '../src/display/Chat';
 import { TembaUser } from '../src/display/TembaUser';
+import { clearMockGets, mockGET, removeSharedSheet } from './utils.test';
 
 const createChat = async (attrs = ''): Promise<Chat> => {
   return (await fixture(
@@ -232,6 +233,11 @@ describe('temba-chat typing indicators', () => {
 describe('temba-chat channel logs', () => {
   const CHANNEL: ObjectReference = { uuid: 'channel-1', name: 'Twilio' };
 
+  afterEach(() => {
+    clearMockGets();
+    removeSharedSheet();
+  });
+
   const withChannel = (event: ContactEvent): MsgEvent => {
     const msgEvent = event as MsgEvent;
     msgEvent.msg.channel = CHANNEL;
@@ -261,6 +267,51 @@ describe('temba-chat channel logs', () => {
     assert.isNotNull(link);
     assert.equal(
       link.getAttribute('href'),
+      '/channels/channel/logs/channel-1/msg/msg-1/'
+    );
+
+    mockGET(
+      /\/channels\/channel\/logs\/channel-1\/msg\/msg-1\//,
+      '<div id="log">a log</div>'
+    );
+
+    // the click is the link's alone, so the page doesn't take it as its own to navigate with
+    const reached: Event[] = [];
+    const listener = (e: Event) => reached.push(e);
+    document.addEventListener('click', listener);
+
+    try {
+      // one asking for a new tab is left to the browser
+      const modified = new MouseEvent('click', {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        ctrlKey: true
+      });
+      // keep the test page from actually following the link
+      link.addEventListener('click', (e) => e.ctrlKey && e.preventDefault(), {
+        capture: true
+      });
+      link.dispatchEvent(modified);
+      assert.isNull(document.querySelector('temba-sheet[data-shared]'));
+
+      // any other opens the log in a sheet over the page rather than a tab of its own
+      assert.isNull(link.getAttribute('target'));
+      const click = new MouseEvent('click', {
+        bubbles: true,
+        composed: true,
+        cancelable: true
+      });
+      link.dispatchEvent(click);
+      assert.isTrue(click.defaultPrevented);
+      assert.lengthOf(reached, 0);
+    } finally {
+      document.removeEventListener('click', listener);
+    }
+
+    const sheet = document.querySelector('temba-sheet[data-shared]') as any;
+    assert.equal(
+      sheet.current.endpoint,
       '/channels/channel/logs/channel-1/msg/msg-1/'
     );
   });
@@ -306,5 +357,39 @@ describe('temba-chat channel logs', () => {
 
     assert.isNull(await getLogLink(chat));
     assert.isNotNull(chat.shadowRoot.querySelector('.message-deleted'));
+  });
+});
+
+describe('temba-chat failed messages', () => {
+  const failed = (uuid: string, reason: string): ContactEvent => {
+    const event = sent(uuid, 'hi there') as MsgEvent;
+    event._status = {
+      created_on: new Date().toISOString(),
+      status: 'failed',
+      reason: reason as MsgEvent['_status']['reason']
+    };
+    return event;
+  };
+
+  const getError = async (chat: Chat): Promise<string> => {
+    await chat.updateComplete;
+    return chat.shadowRoot
+      .querySelector('.popup div[style*="--color-error"]')
+      ?.textContent.trim();
+  };
+
+  it('describes why a message failed', async () => {
+    const tests = [
+      ['channel_removed', 'Channel was removed'],
+      ['no_destination', 'No channel available to send message'],
+      ['org_suspended', 'Workspace is suspended'],
+      ['unknown', 'Message failed to send']
+    ];
+
+    for (const [reason, expected] of tests) {
+      const chat = await createChat();
+      chat.loadMessages([failed('msg-1', reason)]);
+      assert.equal(await getError(chat), expected, reason);
+    }
   });
 });
