@@ -44,7 +44,8 @@ uv run python manage.py test --settings=temba.settings_local --noinput \
 
 # The mode of a deployment with the store on: DynamoDB on (a DynamoDB-compatible server at the suite's "dynamodb"
 # host, which accepts only key ids of AWS's form, so the suite signs with the documentation's example credential),
-# S3 still off. The fork's own modules again, and the modules that write to or read from the store.
+# S3 still off. The fork's own modules again, and the modules that write to or read from the store; the archive
+# and bucket commands need S3 and are not part of this mode.
 cat > temba/settings_store.py <<'PY'
 from .settings_local import *  # noqa
 DYNAMO_TABLE_PREFIX = "Test"
@@ -59,7 +60,5 @@ uv run python manage.py test --settings=temba.settings_store --noinput \
 	temba.utils.dynamo.tests \
 	temba.mailroom.tests.test_event \
 	temba.contacts.tests.test_contact \
-	temba.airtime.tests.test_airtimecrudl \
-	temba.archives.management.commands.tests \
-	temba.utils.management.commands.tests || status=1
+	temba.airtime.tests.test_airtimecrudl || status=1
 exit $status
