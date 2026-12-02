@@ -356,7 +356,7 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
     def test_release(self, mock_request):
         bridge_answers(mock_request, {("POST", "/session/logout"): MockJsonResponse(200, {"success": True})})
 
-        self.channel.release(self.admin)
+        self.channel.soft_delete(self.admin)
 
         self.channel.refresh_from_db()
         self.assertFalse(self.channel.is_active)
@@ -367,7 +367,7 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
         # a bridge that's down doesn't stop a release
         other = self.create_channel("WZ", "12065551313", "12065551313", config=self.channel.config)
         mock_request.side_effect = RequestException("connection refused")
-        other.release(self.admin)
+        other.soft_delete(self.admin)
         other.refresh_from_db()
         self.assertFalse(other.is_active)
 
