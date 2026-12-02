@@ -370,7 +370,7 @@
       }
 
       // if we have auto selecting, dont clear the chat
-      var ticketsEndpoint = `/ticket/folder/${folder}/${initialTicket || ''}`;
+      var ticketsEndpoint = `${window.URLS.root}ticket/folder/${folder}/${initialTicket || ''}`;
 
       // add assignee filter and order if set, the view builds the initial endpoint the same way
       var params = [];
@@ -401,7 +401,7 @@
     }
 
     function updateBrowserUrl() {
-      var path = `/ticket/${folder}/`;
+      var path = `${window.URLS.root}ticket/${folder}/`;
       if (ticketUUID) {
         path += `${ticketUUID}/`;
       }
@@ -539,7 +539,7 @@
 
       var header = document.querySelector("#page-header");
       if (header) {
-        var menuPath = `/ticket/${folder}/`;
+        var menuPath = `${window.URLS.root}ticket/${folder}/`;
         if (ticketUUID) {
           menuPath += `${ticketUUID}/`;
         }
@@ -552,7 +552,7 @@
     function handleNameClicked() {
       var chat = document.querySelector("temba-contact-chat");
       if (chat.contact) {
-        var url = "/contact/read/" + chat.contact + "/";
+        var url = window.URLS.root + "contact/read/" + chat.contact + "/";
         if (typeof spaGet !== 'undefined') {
           spaGet(url);
         } else {
@@ -565,7 +565,7 @@
       if (!evt.detail || evt.detail.key === undefined || evt.detail.value === undefined) {
         return;
       }
-      var url = "/contact/?search=" + encodeURIComponent(evt.detail.key) + "+%3D+" + encodeURIComponent("\"" + evt.detail.value + "\"")
+      var url = window.URLS.root + "contact/?search=" + encodeURIComponent(evt.detail.key) + "+%3D+" + encodeURIComponent("\"" + evt.detail.value + "\"")
       if (typeof spaGet !== 'undefined') {
         spaGet(url)
       } else {
@@ -648,7 +648,7 @@
       const options = {
         onSubmit: "contactUpdated()"
       }
-      showModax("{{_('Interrupt Contact')|escapejs}}", "/contact/interrupt/" + event.detail.contact.uuid + "/", options);
+      showModax("{{_('Interrupt Contact')|escapejs}}", window.URLS.root + "contact/interrupt/" + event.detail.contact.uuid + "/", options);
     }
 
     function contactUpdated() {
@@ -722,7 +722,7 @@
                   workspace="{{ request.org.name }}"
                   {% if folder == "mine" %}hideassignee{% endif %}
                   order="{{ ticket_order }}"
-                  endpoint="/ticket/folder/{{ folder }}/{{ uuid }}{{ tickets_query }}"
+                  endpoint="{% url 'tickets.ticket_folder' folder %}{{ uuid }}{{ tickets_query }}"
                   -temba-refreshed="handleTicketsRefreshed"
                   -temba-count-changed="handleTicketCount"
                   onchange="handleContactSelected(event)"
@@ -739,7 +739,7 @@
                   workspace="{{ request.org.name }}"
                   {% if folder == "mine" %}hideassignee{% endif %}
                   order="{{ ticket_order }}"
-                  endpoint="/ticket/folder/{{ folder }}/{{ tickets_query }}"
+                  endpoint="{% url 'tickets.ticket_folder' folder %}{{ tickets_query }}"
                   -temba-refreshed="handleTicketsRefreshed"
                   -temba-count-changed="handleTicketCount"
                   onchange="handleContactSelected(event)"
