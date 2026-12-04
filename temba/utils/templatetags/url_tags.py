@@ -13,7 +13,7 @@ def script_prefix() -> str:
     The prefix the app is served under - "/" unless it lives at a sub-path - for the few places a template builds a
     URL that no view name resolves to
     """
-    return get_script_prefix()
+    return "/"
 
 
 @register.simple_tag
@@ -23,7 +23,7 @@ def get_urls() -> str:
     scripts read these instead of assembling paths from the root.
     """
     urls = {
-        "root": get_script_prefix(),
+        "root": "/",
         "orgs_org_choose": reverse("orgs.org_choose"),
         "orgs_org_create": reverse("orgs.org_create"),
         "orgs_org_workspace": reverse("orgs.org_workspace"),
