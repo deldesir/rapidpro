@@ -1,4 +1,5 @@
 import { html, TemplateResult } from 'lit';
+import { msg } from '@lit/localize';
 import { rootUrl } from '../root';
 import { ifDefined } from 'lit-html/directives/if-defined.js';
 import {
@@ -19,6 +20,7 @@ import {
   URNsChangedEvent
 } from '../events';
 import { getLanguageLabel } from '../languages';
+import { openLinkInSheet } from '../layout/sheets';
 import { formatCount } from '../utils';
 
 export enum Events {
@@ -90,6 +92,9 @@ const renderEntityPill = (
   name: string,
   opts: {
     href?: string;
+    /** Opens `href` in a sheet over the page rather than navigating to it,
+     * with this as the sheet's title until the view loads. */
+    sheetTitle?: string;
     icon?: string;
     prefixIcon?: string;
   } = {}
@@ -112,11 +117,19 @@ const renderEntityPill = (
   // text-decoration: none matters here - flex blockifies the label,
   // and unlike the old inline layout an anchor's underline propagates
   // into block-level children, underlining the pill text.
+  const linkStyle =
+    'vertical-align: middle; display: inline-flex; min-width: 0; max-width: 100%; text-decoration: none;';
+  if (opts.href && opts.sheetTitle) {
+    return html`<a
+      href=${rootUrl(opts.href)}
+      data-sheet-title=${opts.sheetTitle}
+      @click=${openLinkInSheet}
+      style=${linkStyle}
+      >${pill}</a
+    >`;
+  }
   return opts.href
-    ? html`<a
-        href=${rootUrl(opts.href)}
-        onclick="goto(event, this)"
-        style="vertical-align: middle; display: inline-flex; min-width: 0; max-width: 100%; text-decoration: none;"
+    ? html`<a href=${rootUrl(opts.href)} onclick="goto(event, this)" style=${linkStyle}
         >${pill}</a
       >`
     : pill;
@@ -623,7 +636,15 @@ export const renderContactStatusChangedEvent = (
   </div>`;
 };
 
-export const renderCallEvent = (event: CallEvent): TemplateResult | null => {
+/**
+ * Renders a call event, linking to the call's channel logs when given the
+ * time before which channel logs have been deleted. Messages from during a
+ * call have no logs of their own, so this is where those are found.
+ */
+export const renderCallEvent = (
+  event: CallEvent,
+  logsAfter: Date = null
+): TemplateResult | null => {
   let label: string = null;
   let icon: string = null;
   if (event.type === Events.CALL_CREATED) {
@@ -639,8 +660,16 @@ export const renderCallEvent = (event: CallEvent): TemplateResult | null => {
   if (!label) {
     return null;
   }
+  const logsURL =
+    logsAfter && event.call?.channel && event.created_on >= logsAfter
+      ? `/channels/channel/logs/${event.call.channel.uuid}/call/${event.call.uuid}/`
+      : undefined;
   return html`<div style=${eventLineStyle}>
-    ${renderEntityPill('neutral', label, { icon })}
+    ${renderEntityPill('neutral', label, {
+      icon,
+      href: logsURL,
+      sheetTitle: logsURL ? msg('Channel log') : undefined
+    })}
   </div>`;
 };
 
@@ -998,11 +1027,13 @@ export const renderEventTooltip = (event: any): TemplateResult | null => {
  * Unified event renderer that handles both simulation and contact chat contexts.
  * @param event - The event to render
  * @param isSimulation - Whether this is for simulation (true) or contact chat (false)
+ * @param logsAfter - When channel logs can be linked to, the time before which they've been deleted
  * @returns A template result or null if the event cannot be rendered
  */
 export const renderEvent = (
   event: any,
-  isSimulation: boolean
+  isSimulation: boolean,
+  logsAfter: Date = null
 ): TemplateResult | null => {
   let content: TemplateResult | null = null;
 
@@ -1021,7 +1052,7 @@ export const renderEvent = (
     case Events.CALL_CREATED:
     case Events.CALL_MISSED:
     case Events.CALL_RECEIVED:
-      content = renderCallEvent(event as CallEvent);
+      content = renderCallEvent(event as CallEvent, logsAfter);
       break;
     case Events.CAMPAIGN_SKIPPED:
       content = renderCampaignSkipped(event as CampaignSkippedEvent);

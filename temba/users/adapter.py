@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import urlencode
 
 from allauth.account.adapter import DefaultAccountAdapter
@@ -10,11 +11,11 @@ from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.providers.base import AuthProcess
 from allauth.socialaccount.signals import social_account_added
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import transaction
 from django.dispatch import receiver
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -22,9 +23,11 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from temba.orgs.models import Invitation
-from temba.users.models import User
+from temba.users.models import User, get_sso_only_message
 from temba.utils import audit
 from temba.utils.email.send import EmailSender
+
+logger = logging.getLogger(__name__)
 
 
 class InviteAdapterMixin:
@@ -91,8 +94,7 @@ class TembaAccountAdapter(InviteAdapterMixin, DefaultAccountAdapter):
         """
         Returns the error for an email address whose domain requires SSO, or None.
         """
-        domain = email.rsplit("@", 1)[-1].lower() if email else ""
-        return {d.lower(): m for d, m in settings.SSO_ONLY_DOMAINS.items()}.get(domain)
+        return get_sso_only_message(email)
 
     def pre_login(self, request, user, *, email_verification, signal_kwargs, email, signup, redirect_url):
         # users whose email domain requires SSO can't login any other way
@@ -262,8 +264,17 @@ def audit_email_change(sender, request, user, from_email_address, to_email_addre
 
 @receiver(social_account_added)
 def update_user_profile_picture(request, sociallogin, **kwargs):
-    user = sociallogin.user
-    user.fetch_avatar(sociallogin.account.get_avatar_url())
+    # not every provider has a picture for the account, and failing to fetch one shouldn't fail the login
+    url = sociallogin.account.get_avatar_url()
+    if not url:
+        return
+
+    # in a savepoint so that a failure to save it doesn't break the transaction the login is in
+    try:
+        with transaction.atomic():
+            sociallogin.user.fetch_avatar(url)
+    except Exception:
+        logger.warning("unable to fetch avatar for social account", exc_info=True)
 
 
 class TembaMFAAdapter(DefaultMFAAdapter):

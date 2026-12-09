@@ -6,6 +6,7 @@ from django.db.models.functions import Lower
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 
@@ -496,7 +497,7 @@ class CampaignEventForm(forms.ModelForm):
         flow = self.fields["flow_to_start"]
         flow.queryset = org.flows.filter(
             flow_type__in=[Flow.TYPE_MESSAGE, Flow.TYPE_VOICE, Flow.TYPE_BACKGROUND],
-            is_active=True,
+            deleted_on=None,
             is_archived=False,
             is_system=False,
         ).order_by("name")
@@ -663,8 +664,8 @@ class CampaignEventCRUDL(SmartCRUDL):
                 obj.event_type == CampaignEvent.TYPE_FLOW and prev.flow
             ):  # pragma: needs cover
                 flow = prev.flow
-                flow.is_active = False
-                flow.save(update_fields=("is_active",))
+                flow.deleted_on = timezone.now()
+                flow.save(update_fields=("deleted_on",))
                 obj.translations = None
                 obj.base_language = None
 

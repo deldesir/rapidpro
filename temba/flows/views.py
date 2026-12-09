@@ -19,7 +19,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models.functions import Lower
-from django.http import HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.encoding import force_str
@@ -56,7 +56,7 @@ from temba.utils.fields import (
     SelectWidget,
     TembaChoiceField,
 )
-from temba.utils.uuid import UUID_REGEX
+from temba.utils.uuid import UUID_REGEX, is_uuid
 from temba.utils.views.mixins import ContextMenuMixin, ModalFormMixin, ScopedUpdateMixin, SpaMixin
 
 from .models import (
@@ -66,6 +66,7 @@ from .models import (
     FlowUserConflictException,
     FlowVersionConflictException,
     ResultsExport,
+    WebhookLog,
 )
 
 logger = logging.getLogger(__name__)
@@ -155,6 +156,8 @@ class FlowCRUDL(SmartCRUDL):
         "revisions",
         "recent_contacts",
         "assets",
+        "webhooks",
+        "webhook",
     )
 
     class Menu(BaseMenuView):
@@ -198,11 +201,9 @@ class FlowCRUDL(SmartCRUDL):
                 history_items.append(
                     self.create_menu_item(menu_id="starts", name=_("Starts"), href=reverse("flows.flowstart_list"))
                 )
-            if self.has_org_perm("request_logs.httplog_webhooks"):
+            if self.has_org_perm("flows.flow_webhooks"):
                 history_items.append(
-                    self.create_menu_item(
-                        menu_id="webhooks", name=_("Webhooks"), href=reverse("request_logs.httplog_webhooks")
-                    )
+                    self.create_menu_item(menu_id="webhooks", name=_("Webhooks"), href=reverse("flows.flow_webhooks"))
                 )
 
             if history_items:
@@ -400,7 +401,7 @@ class FlowCRUDL(SmartCRUDL):
 
         def get_context_data(self, **kwargs):
             context = super().get_context_data(**kwargs)
-            context["has_flows"] = self.request.org.flows.filter(is_active=True).count() > 0
+            context["has_flows"] = self.request.org.flows.filter(deleted_on=None).count() > 0
             return context
 
         def save(self, obj):
@@ -578,7 +579,7 @@ class FlowCRUDL(SmartCRUDL):
             existing_keywords = set()
 
             # update existing keyword triggers for this flow, archiving any that are no longer valid
-            for trigger in flow.triggers.filter(trigger_type=Trigger.TYPE_KEYWORD, is_archived=False, is_active=True):
+            for trigger in flow.triggers.filter(trigger_type=Trigger.TYPE_KEYWORD, is_archived=False, deleted_on=None):
                 if set(trigger.keywords).issubset(new_keywords):
                     existing_keywords.update(trigger.keywords)
                 else:
@@ -596,7 +597,7 @@ class FlowCRUDL(SmartCRUDL):
                     groups=None,
                     exclude_groups=None,
                     is_archived=True,
-                    is_active=True,
+                    deleted_on=None,
                 ).first()
 
                 if archived:
@@ -690,7 +691,7 @@ class FlowCRUDL(SmartCRUDL):
             return "folder=archived"
 
         def derive_queryset(self, *args, **kwargs):
-            return super().derive_queryset(*args, **kwargs).filter(is_active=True, is_archived=True)
+            return super().derive_queryset(*args, **kwargs).filter(deleted_on=None, is_archived=True)
 
     class List(BaseList):
         title = _("Active")
@@ -699,7 +700,7 @@ class FlowCRUDL(SmartCRUDL):
 
         def derive_queryset(self, *args, **kwargs):
             queryset = super().derive_queryset(*args, **kwargs)
-            queryset = queryset.filter(is_active=True, is_archived=False)
+            queryset = queryset.filter(deleted_on=None, is_archived=False)
             return queryset
 
     class Filter(BaseList, OrgObjPermsMixin):
@@ -934,7 +935,7 @@ class FlowCRUDL(SmartCRUDL):
             def __init__(self, org, *args, **kwargs):
                 super().__init__(org, *args, **kwargs)
 
-                self.fields["flows"].queryset = Flow.objects.filter(org=org, is_active=True)
+                self.fields["flows"].queryset = Flow.objects.filter(org=org, deleted_on=None)
 
         permission = "flows.flow_results"
         form_class = Form
@@ -957,7 +958,7 @@ class FlowCRUDL(SmartCRUDL):
                         except ValueError:
                             pass
 
-                flows = self.request.org.flows.filter(is_active=True)
+                flows = self.request.org.flows.filter(deleted_on=None)
                 initial["flows"] = flows.filter(uuid__in=uuids) if uuids else flows.filter(id__in=ids)
 
             return initial
@@ -1099,6 +1100,58 @@ class FlowCRUDL(SmartCRUDL):
             chart_data = {"labels": labels, "datasets": [{"label": result_data["name"], "data": data}]}
 
             return JsonResponse({"data": chart_data})
+
+    class Webhooks(SpaMixin, OrgPermsMixin, SmartTemplateView):
+        """
+        The workspace's webhook calls, newest first, paged by the UUID of the last call on a page
+        """
+
+        title = _("Webhooks")
+        menu_path = "/flow/history/webhooks"
+        page_size = 50
+
+        def get_context_data(self, **kwargs):
+            try:
+                after = UUID(self.request.GET["after"]) if self.request.GET.get("after") else None
+            except ValueError:
+                raise Http404()
+
+            logs, prev_after, next_after = WebhookLog.get_by_org(
+                self.request.org, limit=self.page_size, after_uuid=after
+            )
+
+            context = super().get_context_data(**kwargs)
+            context["object_list"] = logs
+            context["page_obj"] = {
+                # the first page has no `after`, so a previous page without one is still a page to go back to
+                "has_previous": bool(after),
+                "previous_page_after": prev_after or "",
+                "has_next": bool(next_after),
+                "next_page_after": next_after,
+            }
+            return context
+
+    class Webhook(SpaMixin, OrgPermsMixin, SmartTemplateView):
+        permission = "flows.flow_webhooks"
+        title = _("Webhook Call")
+        menu_path = "/flow/history/webhooks"
+
+        @classmethod
+        def derive_url_pattern(cls, path, action):
+            return rf"^{path}/webhooks/(?P<uuid>{UUID_REGEX.pattern})/$"
+
+        @cached_property
+        def log(self) -> WebhookLog:
+            log = WebhookLog.get_by_uuid(self.request.org, UUID(self.kwargs["uuid"]))
+            if not log:
+                raise Http404()
+            return log
+
+        def get_context_data(self, **kwargs):
+            context = super().get_context_data(**kwargs)
+            context["object"] = self.log
+            context["display"] = self.log.get_display()
+            return context
 
     class Results(SpaMixin, ContextMenuMixin, BaseResultsView):
         def build_context_menu(self, menu):
@@ -1301,7 +1354,7 @@ class FlowCRUDL(SmartCRUDL):
 
             # if we have a whatsapp channel that requires a message template; exclude twilio whatsApp
             whatsapp_channel = flow.org.channels.filter(
-                role__contains=Channel.ROLE_SEND, schemes__contains=[URN.WHATSAPP_SCHEME], is_active=True
+                role__contains=Channel.ROLE_SEND, schemes__contains=[URN.WHATSAPP_SCHEME], deleted_on=None
             ).exclude(channel_type__in=["TWA"])
             if whatsapp_channel:
                 if not templates:
@@ -1384,7 +1437,7 @@ class FlowCRUDL(SmartCRUDL):
                 self.fields["flow"].queryset = org.flows.filter(
                     flow_type__in=(Flow.TYPE_MESSAGE, Flow.TYPE_VOICE, Flow.TYPE_BACKGROUND),
                     is_archived=False,
-                    is_active=True,
+                    deleted_on=None,
                 ).order_by(Lower("name"))
 
                 if contact:
@@ -1445,14 +1498,14 @@ class FlowCRUDL(SmartCRUDL):
 
         def derive_initial(self):
             org = self.request.org
-            contacts = self.request.GET.get("c", "")
-            contacts = org.contacts.filter(uuid__in=contacts.split(","), is_active=True)
+            contact_uuids = [u for u in self.request.GET.get("c", "").split(",") if is_uuid(u)]
+            contacts = org.contacts.filter(uuid__in=contact_uuids, deleted_on=None)
             recipients = []
             for contact in contacts:
                 urn = contact.get_urn()
                 if urn:
                     urn = urn.get_display(org=org, international=True)
-                recipients.append({"id": contact.uuid, "name": contact.name, "urn": urn, "type": "contact"})
+                recipients.append({"id": str(contact.uuid), "name": contact.name, "urn": urn, "type": "contact"})
 
             exclusions = settings.DEFAULT_EXCLUSIONS.copy()
 
@@ -1472,7 +1525,7 @@ class FlowCRUDL(SmartCRUDL):
         @cached_property
         def flow(self) -> Flow:
             flow_id = self.request.GET.get("flow", None)
-            return self.request.org.flows.filter(id=flow_id, is_active=True).first() if flow_id else None
+            return self.request.org.flows.filter(id=flow_id, deleted_on=None).first() if flow_id else None
 
         @cached_property
         def contact(self):
@@ -1480,9 +1533,9 @@ class FlowCRUDL(SmartCRUDL):
             When seeded with a single contact (e.g. from their read page or a ticket) the start is
             locked to that contact.
             """
-            uuids = [u for u in self.request.GET.get("c", "").split(",") if u]
+            uuids = [u for u in self.request.GET.get("c", "").split(",") if is_uuid(u)]
             if len(uuids) == 1:
-                return self.request.org.contacts.filter(uuid=uuids[0], is_active=True).first()
+                return self.request.org.contacts.filter(uuid=uuids[0], deleted_on=None).first()
             return None
 
         def get_form_kwargs(self):
@@ -1565,7 +1618,7 @@ class FlowCRUDL(SmartCRUDL):
 
         def _can_archive(self, flow) -> bool:
             return not CampaignEvent.objects.filter(
-                is_active=True, flow=flow, campaign__org=flow.org, campaign__is_archived=False
+                deleted_on=None, flow=flow, campaign__org=flow.org, campaign__is_archived=False
             ).exists()
 
     class Assets(OrgPermsMixin, SmartTemplateView):
@@ -1662,7 +1715,7 @@ class FlowLabelCRUDL(SmartCRUDL):
                         except ValueError:
                             pass
 
-                flows = obj.org.flows.filter(is_active=True)
+                flows = obj.org.flows.filter(deleted_on=None)
                 flows = flows.filter(uuid__in=uuids) if uuids else flows.filter(id__in=ids)
                 if flows:
                     obj.toggle_label(flows, add=True)

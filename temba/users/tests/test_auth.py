@@ -1,6 +1,7 @@
 from unittest.mock import Mock, patch
 from urllib.parse import urlencode
 
+import requests
 from allauth.account.adapter import get_adapter
 from allauth.account.models import EmailAddress
 from allauth.core import context as allauth_context
@@ -19,7 +20,8 @@ from django.urls import reverse
 from django.utils.functional import lazystr
 
 from temba.orgs.models import Invitation, OrgRole
-from temba.tests.base import TembaTest
+from temba.tests.base import TembaTest, cleanup
+from temba.tests.requests import MockResponse
 from temba.users.models import User
 
 
@@ -245,10 +247,12 @@ class UserAuthTest(TembaTest):
 
         # social login with a verified email connects the social account to the existing user with that email and logs
         # them in, even if the email case differs
-        request = social_login({"sub": "1001", "email": "bob.smith@temba.io", "email_verified": True})
+        request = social_login(
+            {"sub": "1001", "email": "bob.smith@temba.io", "email_verified": True, "picture": "https://pics.io/bob.jpg"}
+        )
         self.assertEqual(str(user.id), request.session["_auth_user_id"])
         self.assertEqual({"1001"}, set(SocialAccount.objects.filter(user=user).values_list("uid", flat=True)))
-        self.assertEqual(1, mock_fetch_avatar.call_count)
+        mock_fetch_avatar.assert_called_once_with("https://pics.io/bob.jpg")
 
         self.assertTrue(User.objects.get(id=user.id).has_usable_password())
 
@@ -337,6 +341,109 @@ class UserAuthTest(TembaTest):
         social_login({"sub": "1006", "email": "ann@temba.io", "email_verified": True})
         self.assertEqual(ann, SocialAccount.objects.get(uid="1006").user)
         self.assertFalse(User.objects.get(id=ann.id).has_usable_password())
+
+    @cleanup(s3=True)
+    @override_settings(
+        SOCIALACCOUNT_PROVIDERS={"google": {"EMAIL_AUTHENTICATION": True, "APPS": [{"client_id": "1", "secret": "s"}]}}
+    )
+    @patch("requests.Session.get")
+    def test_social_login_avatar(self, mock_get):
+        def create_user(email: str):
+            user = self.create_user(email)
+            EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
+            return user
+
+        def social_login(uid: str, email: str, **extra):
+            return self._social_login("google", {"sub": uid, "email": email, "email_verified": True, **extra})
+
+        def image(body=b"IMG", status: int = 200, content_type: str = "image/jpeg", **headers):
+            return MockResponse(status, body, headers={"Content-Type": content_type, **headers})
+
+        def assert_not_fetched(uid: str, email: str, picture: str):
+            # the login still succeeds, with a warning logged, but the user gets no avatar
+            user = create_user(email)
+            with self.assertLogs("temba.users.adapter", level="WARNING"):
+                request = social_login(uid, email, picture=picture)
+            self.assertEqual(str(user.id), request.session["_auth_user_id"])
+            user.refresh_from_db()
+            self.assertFalse(user.avatar)
+
+        # a provider account without a picture still logs in, without trying to fetch one
+        user1 = create_user("ann@temba.io")
+        request = social_login("3001", "ann@temba.io")
+        self.assertEqual(str(user1.id), request.session["_auth_user_id"])
+        mock_get.assert_not_called()
+
+        # as does one whose picture can't be fetched
+        mock_get.side_effect = requests.ConnectionError("unreachable")
+        assert_not_fetched("3002", "bob@temba.io", "https://example.com/bob.jpg")
+        mock_get.assert_called_once_with("https://example.com/bob.jpg", timeout=10, stream=True, allow_redirects=False)
+        mock_get.side_effect = None
+
+        # or is an error response
+        mock_get.return_value = image("Not Found", status=404)
+        assert_not_fetched("3003", "cat@temba.io", "https://example.com/cat.jpg")
+
+        # or isn't an image
+        mock_get.return_value = image("<html></html>", content_type="text/html")
+        assert_not_fetched("3004", "dan@temba.io", "https://example.com/dan.jpg")
+
+        # or is too big, whether or not it says so
+        with patch("temba.users.models.User.AVATAR_MAX_SIZE", 8):
+            mock_get.return_value = image(b"IMAGEDATA")
+            assert_not_fetched("3005", "eve@temba.io", "https://example.com/eve.jpg")
+
+            mock_get.return_value = image(b"IMG", **{"Content-Length": "9"})
+            assert_not_fetched("3006", "fay@temba.io", "https://example.com/fay.jpg")
+
+        # or takes too long, whether reading the image or following redirects
+        with patch("temba.users.models.User.AVATAR_FETCH_TIMEOUT", -1):
+            mock_get.return_value = image()
+            assert_not_fetched("3007", "gus@temba.io", "https://example.com/gus.jpg")
+
+            mock_get.return_value = image(b"", status=302, Location="https://example.com/gus2.jpg")
+            assert_not_fetched("3011", "jon@temba.io", "https://example.com/jon.jpg")
+
+        # or redirects too many times
+        mock_get.return_value = image(b"", status=302, Location="https://example.com/again.jpg")
+        assert_not_fetched("3009", "hal@temba.io", "https://example.com/hal.jpg")
+
+        # redirects are followed, relative or not, without reading their bodies, which can be any size
+        with patch("temba.users.models.User.AVATAR_MAX_SIZE", 8):
+            mock_get.reset_mock()
+            mock_get.return_value = None
+            mock_get.side_effect = [
+                image(b"X" * 100, status=301, Location="/moved/ivy.jpg"),
+                image(b"X" * 100, status=302, Location="https://cdn.example.com/ivy.jpg"),
+                image(),
+            ]
+            user = create_user("ivy@temba.io")
+            social_login("3010", "ivy@temba.io", picture="https://example.com/ivy.jpg")
+            user.refresh_from_db()
+            self.assertEqual(b"IMG", user.avatar.read())
+            self.assertEqual(
+                ["https://example.com/ivy.jpg", "https://example.com/moved/ivy.jpg", "https://cdn.example.com/ivy.jpg"],
+                [c.args[0] for c in mock_get.call_args_list],
+            )
+            mock_get.side_effect = None
+
+        # otherwise the picture becomes the user's avatar
+        mock_get.return_value = image()
+        user = create_user("kim@temba.io")
+        request = social_login("3008", "kim@temba.io", picture="https://example.com/kim.jpg")
+        self.assertEqual(str(user.id), request.session["_auth_user_id"])
+        user.refresh_from_db()
+        self.assertEqual(b"IMG", user.avatar.read())
+
+        # and replaces any avatar they had, whose file is removed
+        replaced = user.avatar.name
+        mock_get.return_value = image(b"NEW")
+        with self.captureOnCommitCallbacks(execute=True):
+            user.fetch_avatar("https://example.com/kim2.jpg")
+        user.refresh_from_db()
+        self.assertNotEqual(replaced, user.avatar.name)
+        self.assertEqual(b"NEW", user.avatar.read())
+        self.assertFalse(user.avatar.storage.exists(replaced))
 
     @override_settings(
         SOCIALACCOUNT_PROVIDERS={
@@ -450,6 +557,9 @@ class UserAuthTest(TembaTest):
             request = social_login("2010", {"upn": "hal@temba.io"})
             self.assertNotIn("_auth_user_id", request.session)
             self.assertFalse(SocialAccount.objects.filter(user=user7).exists())
+
+        # none of these accounts had a picture, so none was fetched
+        mock_fetch_avatar.assert_not_called()
 
     def test_signup(self):
         signup_url = reverse("account_signup")

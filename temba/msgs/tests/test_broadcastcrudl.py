@@ -114,7 +114,7 @@ class BroadcastCRUDLTest(TembaTest, CRUDLTestMixin):
             {
                 "recipients": [
                     {
-                        "id": self.joe.uuid,
+                        "id": str(self.joe.uuid),
                         "name": "Joe Blow",
                         "urn": "+1 202-555-0149",
                         "type": "contact",
@@ -259,6 +259,16 @@ class BroadcastCRUDLTest(TembaTest, CRUDLTestMixin):
             self._form_data(contacts=[self.joe], translations={"eng": {"text": "test"}}),
         )
         self.assertEqual(403, response.status_code)
+
+    def test_update_unscheduled(self):
+        broadcast = self.create_broadcast(self.admin, {"eng": {"text": "Hello"}}, contacts=[self.joe])
+        update_url = reverse("msgs.broadcast_update", args=[broadcast.uuid])
+        self.login(self.admin)
+
+        self.assertEqual(404, self.client.get(update_url).status_code)
+        response = self.client.post(update_url, {"update-current_step": "schedule", "wizard_goto_step": "schedule"})
+
+        self.assertEqual(404, response.status_code)
 
     def test_update(self):
         language = self.org.flow_languages[0]
@@ -625,6 +635,14 @@ class BroadcastCRUDLTest(TembaTest, CRUDLTestMixin):
         # editors can update and delete scheduled broadcasts, so the detail dialog gets its edit/delete actions
         self.assertContains(response, "can-edit")
         self.assertContains(response, "can-delete")
+
+    def test_scheduled_delete_unscheduled(self):
+        broadcast = self.create_broadcast(self.admin, {"eng": {"text": "Hello"}}, contacts=[self.joe])
+        delete_url = reverse("msgs.broadcast_scheduled_delete", args=[broadcast.uuid])
+        self.login(self.admin)
+
+        self.assertEqual(404, self.client.get(delete_url).status_code)
+        self.assertEqual(404, self.client.post(delete_url).status_code)
 
     def test_scheduled_delete(self):
         self.login(self.editor)

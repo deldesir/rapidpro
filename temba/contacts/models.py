@@ -36,10 +36,9 @@ from temba.utils.models import (
     DeletedOnMixin,
     JSONField,
     LegacyIDMixin,
-    LegacyIsActiveMixin,
-    LegacyUUIDMixin,
     ModifiedByMixin,
     OrgAsset,
+    UUIDMixin,
     delete_in_batches,
 )
 from temba.utils.models.counts import BaseSquashableCount
@@ -485,7 +484,7 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
             if value_type and existing.value_type != value_type:
                 # no changing away from datetime if we have campaign events
                 is_date = existing.value_type == ContactField.TYPE_DATETIME
-                if is_date and existing.campaign_events.filter(is_active=True).exists():
+                if is_date and existing.campaign_events.filter(deleted_on=None).exists():
                     raise ValueError(f"Cannot change type for field '{key}' while it is used in campaigns.")
 
                 existing.value_type = value_type
@@ -545,8 +544,8 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
 
     def get_dependents(self):
         dependents = super().get_dependents()
-        dependents["group"] = self.dependent_groups.filter(is_active=True)
-        dependents["campaign_event"] = self.campaign_events.filter(is_active=True)
+        dependents["group"] = self.dependent_groups.filter(deleted_on=None)
+        dependents["campaign_event"] = self.campaign_events.filter(deleted_on=None)
         return dependents
 
     def get_access(self, user) -> str:
@@ -569,7 +568,7 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
         self.save(update_fields=("name", "deleted_on", "modified_on", "modified_by"))
 
 
-class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, LegacyIsActiveMixin):
+class Contact(LegacyIDMixin, UUIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
     """
     A contact represents an individual with which we can communicate and collect data
     """
@@ -607,13 +606,9 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
     email = models.EmailField(null=True)
     email_verified_on = models.DateTimeField(null=True)
 
-    # native copy of uuid kept in sync by a trigger, which will replace the varchar column
-    uuid2 = models.UUIDField(null=True)
-
     current_session_uuid = models.UUIDField(null=True)  # waiting session if any
     current_flow_uuid = models.UUIDField(null=True)  # not a foreign key so deleting flows doesn't scan contacts
     last_seen_on = models.DateTimeField(null=True)
-    deleted_on = models.DateTimeField(null=True)
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, db_index=False, related_name="+"
@@ -729,7 +724,7 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
         results = []
         for campaign in campaigns:
             for event in campaign.events.all():
-                if not event.is_active:
+                if event.deleted_on:
                     continue
 
                 field = event.relative_to
@@ -1244,13 +1239,11 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
 
             # now deactivate the contact itself, with an update rather than save() which would give modified_on a
             # different timestamp to deleted_on
-            self.is_active = False
             self.deleted_on = self.modified_on = timezone.now()
             self.name = None
             self.fields = None
             self.modified_by = user
             Contact.objects.filter(id=self.id).update(
-                is_active=False,
                 deleted_on=self.deleted_on,
                 name=None,
                 fields=None,
@@ -1272,7 +1265,7 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
 
         from temba.msgs.models import Msg
 
-        assert not self.is_active, "can't purge a contact which hasn't been soft deleted"
+        assert self.deleted_on, "can't purge a contact which hasn't been soft deleted"
 
         counts = defaultdict(int)
 
@@ -1363,7 +1356,7 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
         Gets the groups that this contact is a member of, excluding the status groups.
         """
         types = (ContactGroup.TYPE_MANUAL,) if manual_only else (ContactGroup.TYPE_MANUAL, ContactGroup.TYPE_SMART)
-        return self.groups.filter(group_type__in=types, is_active=True)
+        return self.groups.filter(group_type__in=types, deleted_on=None)
 
     @classmethod
     def bulk_current_flow_cache_initialize(cls, org, contacts, *, using: str = "default"):
@@ -1373,7 +1366,7 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
         flow_uuids = {c.current_flow_uuid for c in contacts if c.current_flow_uuid}
         flows_by_uuid = {}
         if flow_uuids:
-            flows = org.flows.filter(uuid__in=flow_uuids, is_active=True).only("uuid", "name").using(using)
+            flows = org.flows.filter(uuid__in=flow_uuids, deleted_on=None).only("uuid", "name").using(using)
             flows_by_uuid = {f.uuid: f for f in flows}
 
         for contact in contacts:
@@ -1390,7 +1383,7 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
         # a soft reference so the flow may no longer exist
         flow = None
         if self.current_flow_uuid:
-            flow = self.org.flows.filter(uuid=self.current_flow_uuid, is_active=True).first()
+            flow = self.org.flows.filter(uuid=self.current_flow_uuid, deleted_on=None).first()
 
         setattr(self, cache_attr, flow)
         return flow
@@ -1467,9 +1460,13 @@ class Contact(LegacyIDMixin, LegacyUUIDMixin, CreatedByMixin, ModifiedByMixin, L
     class Meta:
         indexes = [
             # for API endpoint access
-            models.Index(name="contacts_by_org", fields=("org", "-modified_on", "-id"), condition=Q(is_active=True)),
             models.Index(
-                name="contacts_by_org_deleted", fields=("org", "-modified_on", "-id"), condition=Q(is_active=False)
+                name="contacts_live_by_org", fields=("org", "-modified_on", "-id"), condition=Q(deleted_on=None)
+            ),
+            models.Index(
+                name="contacts_deleted_by_org",
+                fields=("org", "-modified_on", "-id"),
+                condition=Q(deleted_on__isnull=False),
             ),
             # for finding every contact claiming an address
             models.Index(name="contacts_by_email", fields=("org", "email"), condition=Q(email__isnull=False)),
@@ -1555,7 +1552,7 @@ class ContactURN(LegacyIDMixin, models.Model):
         ]
 
 
-class ContactGroup(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
+class ContactGroup(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, DependencyMixin):
     """
     A group of contacts whose membership can be manual or query based
     """
@@ -1663,7 +1660,7 @@ class ContactGroup(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveM
         Gets the groups (excluding db trigger based status groups) for the given org
         """
         types = (cls.TYPE_MANUAL,) if manual_only else (cls.TYPE_MANUAL, cls.TYPE_SMART)
-        groups = cls.objects.filter(org=org, group_type__in=types, is_active=True)
+        groups = cls.objects.filter(org=org, group_type__in=types, deleted_on=None)
 
         if ready_only:
             groups = groups.filter(status=cls.STATUS_READY)
@@ -1682,7 +1679,7 @@ class ContactGroup(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveM
         existing = None
 
         if uuid:
-            existing = org.groups.filter(uuid=uuid, is_active=True).first()
+            existing = org.groups.filter(uuid=uuid, deleted_on=None).first()
 
         if not existing and name:
             existing = cls.get_group_by_name(org, name)
@@ -1786,24 +1783,29 @@ class ContactGroup(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveM
             on_transaction_commit(lambda: mailroom.get_client().contact_populate_group(self.org, self))
 
     @classmethod
-    def get_member_counts(cls, groups) -> dict:
+    def get_member_counts(cls, groups, *, using: str = "default") -> dict:
         """
         Gets contact counts for the given groups
         """
-        counts = ContactGroupCount.objects.filter(group__in=groups).values("group_id").annotate(count_sum=Sum("count"))
+        counts = (
+            ContactGroupCount.objects.using(using)
+            .filter(group__in=groups)
+            .values("group_id")
+            .annotate(count_sum=Sum("count"))
+        )
         by_group_id = {c["group_id"]: c["count_sum"] for c in counts}
         return {g: by_group_id.get(g.id, 0) for g in groups}
 
-    def get_member_count(self):
+    def get_member_count(self, *, using: str = "default"):
         """
         Returns the number of contacts in the group
         """
-        return ContactGroup.get_member_counts([self])[self]
+        return ContactGroup.get_member_counts([self], using=using)[self]
 
     def get_dependents(self):
         dependents = super().get_dependents()
         dependents["campaign"] = self.campaigns.filter(deleted_on=None)
-        dependents["trigger"] = self.triggers.filter(is_active=True)
+        dependents["trigger"] = self.triggers.filter(deleted_on=None)
         return dependents
 
     def soft_delete(self, user, immediate: bool = False):
@@ -1817,15 +1819,15 @@ class ContactGroup(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveM
 
         self.query_fields.clear()
 
-        for trigger in self.triggers.filter(is_active=True):
+        for trigger in self.triggers.filter(deleted_on=None):
             trigger.soft_delete(user)
 
         super().soft_delete(user)
 
         self.name = self._deleted_name()
-        self.is_active = False
+        self.deleted_on = timezone.now()
         self.modified_by = user
-        self.save(update_fields=("name", "is_active", "modified_by", "modified_on"))
+        self.save(update_fields=("name", "deleted_on", "modified_by", "modified_on"))
 
         if immediate:
             self._purge()

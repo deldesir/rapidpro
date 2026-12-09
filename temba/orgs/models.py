@@ -66,7 +66,7 @@ class DependencyMixin:
     soft_dependent_types = {"flow"}
 
     def get_dependents(self):
-        return {"flow": self.dependent_flows.filter(is_active=True)}
+        return {"flow": self.dependent_flows.filter(deleted_on=None)}
 
     @classmethod
     def annotate_usage(cls, queryset):
@@ -240,6 +240,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
     )
 
     CONFIG_VERIFIED = "verified"
+    CONFIG_REQUIRE_MFA = "require_mfa"
     CONFIG_TWILIO_SID = "ACCOUNT_SID"
     CONFIG_TWILIO_TOKEN = "ACCOUNT_TOKEN"
     CONFIG_VONAGE_KEY = "NEXMO_KEY"
@@ -575,7 +576,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
                 org__parent=self, org__status=Org.STATUS_SUSPENDED, org__status_reason=Org.RESTRICTED_PARENT
             )
             channel_ids = list(
-                Channel.objects.filter(Q(org=self) | suspended_children, is_active=True).values_list("id", flat=True)
+                Channel.objects.filter(Q(org=self) | suspended_children, deleted_on=None).values_list("id", flat=True)
             )
 
             def interrupt_channels():
@@ -612,6 +613,9 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
         return self.status != Org.STATUS_ACTIVE and self.status_reason in Org.CASCADING_REASONS
 
     def _set_status(self, status: str, *, reason: str = None, suspends_on=None):
+        from temba.schedules.models import Schedule
+
+        was_suspended = self.status == Org.STATUS_SUSPENDED
         now = timezone.now()
         changes = dict(
             status=status,
@@ -640,6 +644,16 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
                 changed_children = list(children.select_for_update().order_by("id"))
                 if changed_children:
                     Org.objects.filter(id__in=[c.id for c in changed_children]).update(**child_changes)
+
+        # schedules of suspended orgs are paused rather than skipped when due, so they don't fill up the index of due
+        # schedules, and resumed once they stop being suspended (children still hold their previous status here)
+        if status == Org.STATUS_SUSPENDED:
+            Schedule.pause_for_orgs([self.id] + [c.id for c in changed_children])
+        else:
+            unsuspended = [self] if was_suspended else []
+            unsuspended += [c for c in changed_children if c.status == Org.STATUS_SUSPENDED]
+            if unsuspended:
+                Schedule.resume_for_orgs([o.id for o in unsuspended])
 
         org_status_changed.send(sender=Org, org=self, status=status)
 
@@ -811,7 +825,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
         """
         from temba.channels.models import Channel, ChannelTally
 
-        channels = list(self.channels.filter(is_active=True))
+        channels = list(self.channels.filter(deleted_on=None))
         channel_counts = {}
         today = timezone.now().date()
         total_count = 0
@@ -855,7 +869,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
         Gets a channel for this org which supports the given role and scheme
         """
 
-        channels = self.channels.filter(is_active=True, role__contains=role).order_by("-id")
+        channels = self.channels.filter(deleted_on=None, role__contains=role).order_by("-id")
 
         if scheme is not None:
             channels = channels.filter(schemes__contains=[scheme])
@@ -893,7 +907,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
             return getattr(self, cache_attr)
 
         schemes = set()
-        for channel in self.channels.filter(is_active=True, role__contains=role):
+        for channel in self.channels.filter(deleted_on=None, role__contains=role):
             for scheme in channel.schemes:
                 schemes.add(scheme)
 
@@ -955,7 +969,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
 
         # if that didn't work (not all timezones have a country) look for channels with countries
         codes = (
-            self.channels.filter(is_active=True)
+            self.channels.filter(deleted_on=None)
             .exclude(country=None)
             .order_by("country")
             .distinct("country")
@@ -1112,6 +1126,22 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
 
         return self._membership_cache[user]
 
+    @property
+    def require_mfa(self) -> bool:
+        """
+        Whether users need two-factor authentication on their account to access this org.
+        """
+
+        return self.config.get(Org.CONFIG_REQUIRE_MFA, False)
+
+    def needs_mfa(self, user: User, request) -> bool:
+        """
+        Returns whether the given user has to enable two-factor authentication before they can access this org with the
+        given request. Users who can only login with SSO, and did, are left to their identity provider.
+        """
+
+        return self.require_mfa and not user.is_mfa_enabled and not user.is_sso_session(request)
+
     def has_group_admin(self, user: User) -> bool:
         """
         Returns whether the given user is an administrator of this org via one of its admin groups.
@@ -1163,13 +1193,13 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
         campaign_prefetches = (
             Prefetch(
                 "events",
-                queryset=CampaignEvent.objects.filter(event_type=CampaignEvent.TYPE_FLOW, is_active=True),
+                queryset=CampaignEvent.objects.filter(event_type=CampaignEvent.TYPE_FLOW, deleted_on=None),
                 to_attr="flow_events",
             ),
             "flow_events__flow",
         )
 
-        all_flows = self.flows.filter(is_active=True).exclude(is_system=True)
+        all_flows = self.flows.filter(deleted_on=None).exclude(is_system=True)
 
         if include_campaigns:
             all_campaigns = (
@@ -1207,7 +1237,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
                         deps.update(campaigns_by_group[d])
 
         if include_triggers:
-            all_triggers = self.triggers.filter(is_archived=False, is_active=True).select_related("flow")
+            all_triggers = self.triggers.filter(is_archived=False, deleted_on=None).select_related("flow")
             for trigger in all_triggers:
                 dependencies[trigger] = {trigger.flow}
 
@@ -1276,8 +1306,8 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
         if self.deleted_on:  # already deleted, nothing to do here
             return
 
-        # soft delete any child orgs
-        for child in self.children.all():
+        # soft delete any child orgs, in a consistent order
+        for child in self.children.order_by("id"):
             child.soft_delete(user, deactivate_users=deactivate_users)
 
         audit.record("workspace.deleted", org=self, actor=user)
@@ -1292,7 +1322,7 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
         on_transaction_commit(lambda: logger.warning(f"soft deleted '{name}' (#{org_id})"))
 
         # and immediately delete our channels to halt messaging
-        for channel in self.channels.filter(is_active=True):
+        for channel in self.channels.filter(deleted_on=None):
             channel.soft_delete(user)
 
         # deactivate any user that belongs only to us
@@ -1356,7 +1386,6 @@ class Org(LegacyIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
         counts["runs"] = delete_in_batches(self.runs.all())
 
         # delete contact-related data
-        delete_in_batches(self.http_logs.all())
         for source in self.sources.all():
             source.delete()  # batched purge of chunks, items, articles, images + their storage objects
         delete_in_batches(self.shortcuts.all())
@@ -1659,7 +1688,7 @@ class DefinitionExport(ExportType):
     def get_flows(self, export):
         flow_ids = export.config.get("flow_ids")
 
-        return export.org.flows.filter(id__in=flow_ids, is_active=True)
+        return export.org.flows.filter(id__in=flow_ids, deleted_on=None)
 
     def get_campaigns(self, export):
         campigns_ids = export.config.get("campigns_ids")
@@ -1675,7 +1704,7 @@ class DefinitionExport(ExportType):
 
         # add triggers for the selected flows
         for flow in flows:
-            components.update(flow.triggers.filter(is_active=True, is_archived=False))
+            components.update(flow.triggers.filter(deleted_on=None, is_archived=False))
 
         export_defs = org.export_definitions(f"https://{org.get_brand_domain()}", components)
 

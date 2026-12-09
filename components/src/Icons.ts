@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-duplicate-enum-values */
 // for cache busting we dynamically generate a fingerprint, use bun run svg to update
-export const SVG_FINGERPRINT = '95772a0c13f7cb2054b9a3d3f84d306c';
+export const SVG_FINGERPRINT = 'f03f3d9ace65e3b7c7e4bb38f18afbb3';
 
 // only icons below are included in the sprite sheet
 export enum Icon {
@@ -139,6 +139,8 @@ export enum Icon {
   notes = 'edit-03',
   notification = 'bell-01',
   number = 'hash-01',
+  /** opens what a peek shows as its own page, breaking out of the peek */
+  open_page = 'arrow-up-right',
   optin_requested = 'message-notification-circle',
   optin = 'message-check-circle',
   optout = 'message-x-circle',
@@ -279,6 +281,7 @@ export enum Icon {
   channel_mt = 'channel-mtarget',
   channel_mtn = 'channel-mtn',
   channel_nx = 'channel-vonage',
+  channel_pgn = 'channel-smpp',
   channel_pl = 'channel-plivo',
   channel_pm = 'channel-playmobile',
   channel_rc = 'channel-rocketchat',

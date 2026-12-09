@@ -1,0 +1,24 @@
+{% extends "smartmin/read.html" %}
+{% load i18n temba %}
+
+{% block content %}
+  <div class="log-view">
+    <div class="log-summary">
+      <span class="log-summary-title">{% trans "Webhook Call" %}</span>
+      <span class="dash-pill {% if object.is_error %}bad{% else %}good{% endif %}">
+        {% if object.is_error %}
+          {% trans "Error" %}
+        {% else %}
+          {% trans "OK" %}
+        {% endif %}
+      </span>
+      <span class="log-summary-meta">
+        {% if object.flow %}
+          <a href='{% url "flows.flow_editor" object.flow.uuid %}'>{{ object.flow.name }}</a>
+        {% endif %}
+        <span>{{ object.created_on|datetime }}</span>
+      </span>
+    </div>
+    {% include "includes/http_log.html" with log=display %}
+  </div>
+{% endblock content %}

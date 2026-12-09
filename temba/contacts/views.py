@@ -625,7 +625,7 @@ class ContactCRUDL(SmartCRUDL):
                     ContactGroup.objects.filter(
                         uuid=self.kwargs["uuid"],
                         group_type__in=(ContactGroup.TYPE_MANUAL, ContactGroup.TYPE_SMART),
-                        is_active=True,
+                        deleted_on=None,
                     )
                 )
             except ValidationError:  # not a valid UUID
@@ -826,7 +826,7 @@ class ContactGroupCRUDL(SmartCRUDL):
 
                 if preselected_contacts:
                     preselected_ids = [int(c_id) for c_id in preselected_contacts.split(",") if c_id.isdigit()]
-                    contacts = org.contacts.filter(id__in=preselected_ids, is_active=True)
+                    contacts = org.contacts.filter(id__in=preselected_ids, deleted_on=None)
 
                     on_transaction_commit(lambda: Contact.bulk_change_group(user, contacts, self.object, add=True))
 
@@ -896,12 +896,12 @@ class ContactFieldForm(UniqueNameMixin, forms.ModelForm):
 
         if self.instance and self.instance.id:
             if (
-                self.instance.campaign_events.filter(is_active=True).exists()
+                self.instance.campaign_events.filter(deleted_on=None).exists()
                 and value_type != ContactField.TYPE_DATETIME
             ):
                 raise forms.ValidationError(_("Can't change type of date field being used by campaign events."))
             if (
-                self.instance.dependent_groups.filter(is_active=True).exists()
+                self.instance.dependent_groups.filter(deleted_on=None).exists()
                 and value_type != self.instance.value_type
             ):
                 raise forms.ValidationError(_("Can't change type of field being used by a smart group."))

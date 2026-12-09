@@ -32,7 +32,7 @@ from temba.templates.models import Template
 from temba.utils import json
 from temba.utils.compose import compose_deserialize, compose_serialize
 from temba.utils.fields import ContactSearchWidget, InputWidget, SelectWidget
-from temba.utils.uuid import UUID_REGEX
+from temba.utils.uuid import UUID_REGEX, is_uuid
 from temba.utils.views.mixins import (
     ModalFormMixin,
     ModalHeaderMixin,
@@ -215,7 +215,7 @@ class BroadcastCRUDL(SmartCRUDL):
 
             if step == "target":
                 org = self.request.org
-                contact_uuids = [_ for _ in self.request.GET.get("c", "").split(",") if _]
+                contact_uuids = [u for u in self.request.GET.get("c", "").split(",") if is_uuid(u)]
                 contacts = org.contacts.filter(uuid__in=contact_uuids)
 
                 initial["contact_search"] = {
@@ -295,6 +295,9 @@ class BroadcastCRUDL(SmartCRUDL):
         submit_button_name = _("Save")
         modal_header_bg = "#8e5ea7"
         modal_header_text = "#fff"
+
+        def get_queryset(self):
+            return super().get_queryset().filter(schedule__isnull=False)
 
         def derive_readonly_servicing(self):
             return self.request.POST.get("update-current_step") == "schedule"
@@ -406,6 +409,9 @@ class BroadcastCRUDL(SmartCRUDL):
         cancel_url = "@msgs.broadcast_scheduled"
         fields = ("uuid",)
         submit_button_name = _("Delete")
+
+        def get_queryset(self, **kwargs):
+            return super().get_queryset(**kwargs).filter(schedule__isnull=False)
 
         def post(self, request, *args, **kwargs):
             self.get_object().soft_delete(self.request.user)

@@ -33,7 +33,6 @@ from temba.orgs.tasks import (
     restart_stalled_exports,
     suspend_restricted_orgs,
 )
-from temba.request_logs.models import HTTPLog
 from temba.schedules.models import Schedule
 from temba.templates.models import TemplateTranslation
 from temba.tests import TembaTest, mock_mailroom
@@ -423,11 +422,11 @@ class OrgTest(TembaTest):
 
         child_channel = self.create_channel("T", "Child Twilio", "+250785551313", org=child)
         deleted = self.create_channel("T", "Old Twilio", "+250785551314")
-        deleted.is_active = False
-        deleted.save(update_fields=("is_active",))
+        deleted.deleted_on = timezone.now()
+        deleted.save(update_fields=("deleted_on",))
         self.create_channel("T", "Org2 Twilio", "+250785551315", org=self.org2)
 
-        org_channels = set(self.org.channels.filter(is_active=True).values_list("id", flat=True))
+        org_channels = set(self.org.channels.filter(deleted_on=None).values_list("id", flat=True))
 
         def interrupted():
             calls = mr_mocks.calls["channel_interrupt"]
@@ -909,7 +908,7 @@ class OrgTest(TembaTest):
         self.assertIsNotNone(mother_reg.deleted_on)
 
         subscriber.refresh_from_db()
-        self.assertFalse(subscriber.is_active)
+        self.assertIsNotNone(subscriber.deleted_on)
 
         # no more resthooks!
         response = self.client.get(resthook_url)
@@ -1060,11 +1059,6 @@ class OrgDeleteTest(TembaTest):
         channel1 = add(self.create_channel("TG", "Telegram", "+250785551212", org=org))
         channel2 = add(self.create_channel("A", "Android", "+1234567890", org=org))
         add(ChannelDisconnectedIncidentType.get_or_create(channel2))
-        add(
-            HTTPLog.objects.create(
-                org=org, channel=channel2, log_type=HTTPLog.WEBHOOK_CALLED, request_time=10, is_error=False
-            )
-        )
 
         return (channel1, channel2)
 
@@ -1132,19 +1126,6 @@ class OrgDeleteTest(TembaTest):
         resthook.subscribers.create(target_url="http://foo.bar", created_by=user, modified_by=user)
 
         add(WebHookEvent.objects.create(org=org, resthook=resthook, data={}))
-        add(
-            HTTPLog.objects.create(
-                flow=flow1,
-                url="http://org2.bar/zap",
-                request="GET /zap",
-                response=" OK 200",
-                is_error=False,
-                log_type=HTTPLog.WEBHOOK_CALLED,
-                request_time=10,
-                org=org,
-            )
-        )
-
         template = add(
             self.create_template(
                 "hello",

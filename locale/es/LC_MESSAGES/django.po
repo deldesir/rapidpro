@@ -410,6 +410,20 @@ msgstr "Con problemas"
 msgid "Degraded"
 msgstr "Degradado"
 
+#, python-format
+msgid "Nothing has been received since %(date)s."
+msgstr "No se ha recibido nada desde el %(date)s."
+
+msgid "Not receiving"
+msgstr "Sin recibir"
+
+#, python-format
+msgid "Nothing has been received since %(date)s, after messages on most days before that."
+msgstr "No se ha recibido nada desde el %(date)s, después de mensajes la mayoría de los días anteriores."
+
+msgid "Quiet"
+msgstr "Inactivo"
+
 msgid "Waiting"
 msgstr "Esperando"
 
@@ -1938,9 +1952,6 @@ msgstr "Eliminar canal"
 msgid "Delete Channel"
 msgstr "Eliminar canal"
 
-msgid "Channel Log"
-msgstr "Registro de Canales"
-
 msgid "In use by another contact."
 msgstr "En uso por otro contacto."
 
@@ -2504,6 +2515,9 @@ msgstr "Interrumpido"
 
 msgid "Progress"
 msgstr "Progreso"
+
+msgid "Webhook Call"
+msgstr "Llamada de webhook"
 
 msgid "Editor"
 msgstr "Editor"
@@ -3356,6 +3370,22 @@ msgstr "p. ej. nuevo-registro"
 msgid "This event name has already been used."
 msgstr "Este nombre de evento ya está en uso."
 
+msgid "Require two-factor authentication"
+msgstr "Requerir autenticación de dos factores"
+
+msgid "Stops users accessing this workspace until they enable it on their account."
+msgstr "Impide que los usuarios accedan a este workspace hasta que la activen en su cuenta."
+
+#, python-format
+msgid "%(count)d user hasn't enabled it yet."
+msgid_plural "%(count)d users haven't enabled it yet."
+msgstr[0] "%(count)d usuario aún no la ha activado."
+msgstr[1] "%(count)d usuarios aún no la han activado."
+msgstr[2] "%(count)d usuarios aún no la han activado."
+
+msgid "Enable two-factor authentication on your own account before requiring it."
+msgstr "Active la autenticación de dos factores en su propia cuenta antes de requerirla."
+
 msgid "State and district names will be searched against this country."
 msgstr "Los nombres de estados y distritos se buscarán en este país."
 
@@ -3418,15 +3448,6 @@ msgstr "Código de confirmación no válido"
 
 msgid "Getting Started"
 msgstr "Empezar"
-
-msgid "Failed Webhooks"
-msgstr "Webhooks fallidos"
-
-msgid "All logs"
-msgstr "Todos los registros"
-
-msgid "Errors"
-msgstr "Errores"
 
 msgid "Yearly"
 msgstr "Anual"
@@ -3841,12 +3862,6 @@ msgstr "Incapaz de resolver el host."
 msgid "Cannot be a local or private host."
 msgstr "No puede ser un host local o privado."
 
-msgid "Unique Identifier"
-msgstr "Identificador único"
-
-msgid "The unique identifier for this object"
-msgstr "El identificador único de este objeto"
-
 msgid "and"
 msgstr "y"
 
@@ -4083,6 +4098,13 @@ msgstr "Registros"
 
 msgid "You are not a member of any workspaces and need an invitation to continue."
 msgstr "No es miembro de ningún workspace y necesita una invitación para continuar."
+
+#, python-format
+msgid "%(org)s requires two-factor authentication. Enable it on your account to continue."
+msgstr "%(org)s requiere autenticación de dos factores. Actívela en su cuenta para continuar."
+
+msgid "Switch Workspace"
+msgstr "Cambiar de workspace"
 
 msgid "Profile"
 msgstr "Perfil"
@@ -5068,9 +5090,15 @@ msgstr[0] "Se ignoró el registro %(count)s debido a errores"
 msgstr[1] "Se ignoraron los registros %(count)s debido a errores"
 msgstr[2] "Se ignoraron los registros %(count)s debido a errores"
 
+msgid "Errors"
+msgstr "Errores"
+
 #, python-format
 msgid "Row %(row)s: %(message)s"
 msgstr "Fila %(row)s: %(message)s"
+
+msgid "Open Contact"
+msgstr "Abrir Contacto"
 
 msgid "Message History"
 msgstr "Historial de mensajes"
@@ -5126,6 +5154,12 @@ msgstr "Hora del día"
 
 msgid "Runs"
 msgstr "Ejecuciones"
+
+msgid "Elapsed"
+msgstr "Transcurrido"
+
+msgid "No webhook calls yet"
+msgstr "Aún no hay llamadas de webhook"
 
 #, python-format
 msgid "<b>%(name)s</b> cannot be deleted since it is a parent to other labels."
@@ -5780,6 +5814,9 @@ msgstr "Su workspace es <b> %(org)s </b>"
 msgid "which is in the <b>%(timezone)s</b> timezone."
 msgstr "que se encuentra en la zona horaria <b> %(timezone)s </b>."
 
+msgid "Users need two-factor authentication to access it."
+msgstr "Los usuarios necesitan autenticación de dos factores para acceder a él."
+
 msgid "Select all of the items below that you would like to include in your export. We've grouped them together based on which flows and campaigns work with each other. Any related triggers will automatically be included in the export."
 msgstr "Seleccione todos los elementos a continuación que le gustaría incluir en su exportación. Los hemos agrupado según los flujos y campañas que funcionan entre sí. Todos los activadores relacionados se incluirán automáticamente en la exportación."
 
@@ -5889,9 +5926,6 @@ msgstr "Workspace diferente"
 #, python-format
 msgid "The page you are requesting belongs to one of your other workspaces, <b>%(org)s</b>. To see it, you will need to switch to that workspace."
 msgstr "La página que está solicitando pertenece a otro de sus workspaces, <b>%(org)s</b>. Para verla, deberá cambiar a ese workspace."
-
-msgid "Switch Workspace"
-msgstr "Cambiar de workspace"
 
 msgid "If you have an export file with flows and or campaigns, select it below to import it into your workspace."
 msgstr "Si tiene un archivo de exportación con flujos o campañas, selecciónelo a continuación para importarlo a su workspace."
@@ -6054,15 +6088,6 @@ msgstr "Aprender - %(video_name)s"
 
 msgid "More Videos"
 msgstr "Más videos"
-
-msgid "Channel Event"
-msgstr "Evento del transmisor"
-
-msgid "Elapsed"
-msgstr "Transcurrido"
-
-msgid "No webhook calls yet"
-msgstr "Aún no hay llamadas de webhook"
 
 msgid "Select when you would like the message to be sent"
 msgstr "Seleccione cuándo desea que se envíe el mensaje"

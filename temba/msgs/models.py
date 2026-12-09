@@ -693,7 +693,11 @@ class Msg(models.Model):
         return {
             "uuid": str(self.uuid),
             "type": self.TYPE_SLUGS.get(self.msg_type),
-            "contact": {"uuid": str(self.contact.uuid), "name": self.contact.get_display(self.org)},
+            "contact": {
+                "uuid": str(self.contact.uuid),
+                "name": self.contact.name,
+                "display": self.contact.get_display(self.org),
+            },
             "text": self.text,
             "attachments": [a.as_json() for a in self.get_attachments()],
             "labels": [{"uuid": str(lb.uuid), "name": lb.name} for lb in self.labels.all()],
@@ -720,6 +724,7 @@ class Msg(models.Model):
             "direction": serializer.get_direction(self),
             "type": serializer.get_type(self),
             "status": serializer.get_status(self),
+            "segments": serializer.get_segments(self),
             "visibility": serializer.get_visibility(self),
             "text": self.text,
             "attachments": [attachment.as_json() for attachment in self.get_attachments()],
@@ -899,7 +904,7 @@ class Msg(models.Model):
                 name="no_sent_status_without_sent_on",
                 condition=(~Q(status__in=("W", "S", "D", "R"), sent_on__isnull=True)),
             ),
-            # used by courier to lookup messages for status updates and prevent duplicate incoming messages
+            # used by courier to prevent duplicate incoming messages and to look them up for deletion
             models.UniqueConstraint(
                 name="unique_msgs_external_identifiers",
                 fields=["channel", "external_identifier"],
@@ -947,9 +952,10 @@ class BroadcastMsgCount(BaseSquashableCount):
         return broadcast.counts.all().sum()
 
     @classmethod
-    def bulk_annotate(cls, broadcasts):
+    def bulk_annotate(cls, broadcasts, *, using: str = "default"):
         counts = (
-            cls.objects.filter(broadcast_id__in=[b.id for b in broadcasts])
+            cls.objects.using(using)
+            .filter(broadcast_id__in=[b.id for b in broadcasts])
             .values("broadcast_id")
             .order_by("broadcast_id")
             .annotate(count=Sum("count"))
@@ -1037,8 +1043,8 @@ class MsgFolder(Enum):
         return org.counts.filter(scope=self._count_scope).sum()
 
     @classmethod
-    def get_counts(cls, org) -> dict:
-        counts = org.counts.prefix("msgs:folder:").scope_totals()
+    def get_counts(cls, org, *, using: str = "default") -> dict:
+        counts = org.counts.using(using).prefix("msgs:folder:").scope_totals()
         by_folder = {folder: counts.get(folder._count_scope, 0) for folder in cls}
 
         # TODO stuff counts for scheduled broadcasts and calls until we figure out what to do with them
@@ -1121,14 +1127,14 @@ class Label(DeletedOnMixin, OrgAsset, DependencyMixin):
 
         return qs.order_by("-label_msg_uuid")
 
-    def get_message_count(self):
+    def get_message_count(self, *, using: str = "default"):
         """
         Returns the count of messages tagged with this label, whatever folder they're in - a label is the user's own
         tag and is independent of where a message is filed. Deleted messages have their labellings removed so
         contribute nothing.
         """
 
-        return LabelCount.get_totals([self])[self]
+        return LabelCount.get_totals([self], using=using)[self]
 
     def toggle_label(self, msgs, add: bool):
         """
@@ -1193,11 +1199,13 @@ class LabelCount(BaseSquashableCount):
     label = models.ForeignKey(Label, on_delete=models.PROTECT, related_name="counts")
 
     @classmethod
-    def get_totals(cls, labels):
+    def get_totals(cls, labels, *, using: str = "default"):
         """
         Gets total counts for all the given labels
         """
-        counts = cls.objects.filter(label__in=labels).values_list("label_id").annotate(count_sum=Sum("count"))
+        counts = (
+            cls.objects.using(using).filter(label__in=labels).values_list("label_id").annotate(count_sum=Sum("count"))
+        )
         counts_by_label_id = {c[0]: c[1] for c in counts}
         return {lb: counts_by_label_id.get(lb.id, 0) for lb in labels}
 
@@ -1365,7 +1373,7 @@ class MessageExport(ExportType):
                 Prefetch("contact", queryset=Contact.objects.only("uuid", "name")),
                 Prefetch("flow", queryset=Flow.objects.only("uuid", "name")),
                 Prefetch("labels", queryset=Label.objects.only("uuid", "name").order_by("name")),
-                Prefetch("segments", queryset=MsgSegment.objects.only("msg_id", "status")),
+                Prefetch("segments", queryset=MsgSegment.objects.only("msg_id", "external_identifier", "status")),
             ),
             using="readonly",
         ):

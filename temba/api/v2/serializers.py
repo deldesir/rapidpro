@@ -30,6 +30,7 @@ from temba.utils.fields import NameValidator
 from temba.utils.models import changed_fields, field_values
 
 from ..models import BulkActionFailure, Resthook, ResthookSubscriber, WebHookEvent
+from ..support import record_deprecated
 from ..validators import UniqueForOrgValidator
 from . import fields
 
@@ -724,16 +725,16 @@ class ContactReadSerializer(ReadSerializer):
         return obj.ref
 
     def get_name(self, obj):
-        return obj.name if obj.is_active else None
+        return obj.name if not obj.deleted_on else None
 
     def get_status(self, obj):
-        return self.STATUSES[obj.status] if obj.is_active else None
+        return self.STATUSES[obj.status] if not obj.deleted_on else None
 
     def get_language(self, obj):
-        return obj.language if obj.is_active else None
+        return obj.language if not obj.deleted_on else None
 
     def get_urns(self, obj):
-        if not obj.is_active:
+        if obj.deleted_on:
             return []
 
         urns = obj.expanded_urns if hasattr(obj, "expanded_urns") else obj.get_urns()
@@ -741,26 +742,26 @@ class ContactReadSerializer(ReadSerializer):
         return [fields.serialize_urn(self.context["org"], urn) for urn in urns]
 
     def get_email(self, obj):
-        if not obj.is_active or not obj.email:
+        if obj.deleted_on or not obj.email:
             return None
 
         return ContactURN.ANON_MASK if self.context["org"].is_anon else obj.email
 
     def get_email_verified_on(self, obj):
-        if not obj.is_active or self.context["org"].is_anon:
+        if obj.deleted_on or self.context["org"].is_anon:
             return None
 
         return format_datetime(obj.email_verified_on)
 
     def get_groups(self, obj):
-        if not obj.is_active:
+        if obj.deleted_on:
             return []
 
         groups = obj.prefetched_groups if hasattr(obj, "prefetched_groups") else obj.get_groups()
         return [{"uuid": g.uuid, "name": g.name} for g in groups]
 
     def get_notes(self, obj):
-        if not obj.is_active:
+        if obj.deleted_on:
             return []
         return [
             {
@@ -772,7 +773,7 @@ class ContactReadSerializer(ReadSerializer):
         ]
 
     def get_contact_fields(self, obj):
-        if not obj.is_active:
+        if obj.deleted_on:
             return {}
 
         fields = {}
@@ -781,10 +782,10 @@ class ContactReadSerializer(ReadSerializer):
         return fields
 
     def get_blocked(self, obj):
-        return obj.status == Contact.STATUS_BLOCKED if obj.is_active else None
+        return obj.status == Contact.STATUS_BLOCKED if not obj.deleted_on else None
 
     def get_stopped(self, obj):
-        return obj.status == Contact.STATUS_STOPPED if obj.is_active else None
+        return obj.status == Contact.STATUS_STOPPED if not obj.deleted_on else None
 
     class Meta:
         model = Contact
@@ -868,7 +869,7 @@ class ContactWriteSerializer(WriteSerializer):
         return value
 
     def validate(self, data):
-        if self.instance and not self.instance.is_active:
+        if self.instance and self.instance.deleted_on:
             raise serializers.ValidationError("Deleted contacts can't be modified.")
 
         # we allow creation of contacts by URN used for lookup
@@ -1035,7 +1036,7 @@ class ContactFieldWriteSerializer(WriteSerializer):
         return value
 
     def validate_type(self, value):
-        if self.instance and self.instance.campaign_events.filter(is_active=True).exists() and value != "datetime":
+        if self.instance and self.instance.campaign_events.filter(deleted_on=None).exists() and value != "datetime":
             raise serializers.ValidationError("Can't change type of date field being used by campaign events.")
 
         return self.TYPES.get(value, self.VALUE_TYPES.get(value))
@@ -1099,7 +1100,7 @@ class ContactGroupWriteSerializer(WriteSerializer):
         max_length=ContactGroup.MAX_NAME_LEN,
         validators=[
             NameValidator(ContactGroup.MAX_NAME_LEN),
-            UniqueForOrgValidator(queryset=ContactGroup.objects.filter(is_active=True), ignore_case=True),
+            UniqueForOrgValidator(queryset=ContactGroup.objects.filter(deleted_on=None), ignore_case=True),
         ],
     )
 
@@ -1152,7 +1153,7 @@ class ContactBulkActionSerializer(WriteSerializer):
 
         if action == self.ADD:
             # if adding to a group, check for non-active contacts
-            invalid_uuids = {c.uuid for c in contacts if c.status != Contact.STATUS_ACTIVE}
+            invalid_uuids = {str(c.uuid) for c in contacts if c.status != Contact.STATUS_ACTIVE}
             if invalid_uuids:
                 raise serializers.ValidationError(
                     "Non-active contacts cannot be added to groups: %s" % ", ".join(invalid_uuids)
@@ -1532,6 +1533,7 @@ class MsgReadSerializer(ReadSerializer):
     attachments = serializers.SerializerMethodField()
     quick_replies = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
+    segments = serializers.SerializerMethodField()
     archived = serializers.SerializerMethodField()
     visibility = serializers.SerializerMethodField()
     labels = serializers.SerializerMethodField()
@@ -1552,6 +1554,14 @@ class MsgReadSerializer(ReadSerializer):
 
     def get_status(self, obj):
         return self.STATUSES.get(obj.get_status())
+
+    def get_segments(self, obj):
+        # only outgoing messages have segments, so don't even look for them on incoming messages
+        if obj.direction == Msg.DIRECTION_IN:
+            return []
+
+        segments = sorted(obj.segments.all(), key=lambda s: (s.external_identifier, s.channel_id))
+        return [{"external_id": s.external_identifier, "status": self.STATUSES.get(s.status)} for s in segments]
 
     def get_attachments(self, obj):
         return [a.as_json() for a in obj.get_attachments()]
@@ -1586,6 +1596,7 @@ class MsgReadSerializer(ReadSerializer):
             "direction",
             "type",
             "status",
+            "segments",
             "archived",
             "visibility",
             "text",
@@ -1676,9 +1687,14 @@ class MsgBulkActionSerializer(WriteSerializer):
     label = fields.LabelField(required=False)
 
     def validate_messages(self, value):
-        for msg in value:
+        requested = self.initial_data["messages"]
+
+        if any(isinstance(r, int) for r in requested):
+            record_deprecated(self.context["org"], "message_actions#messages:id")
+
+        for msg, req in zip(value, requested, strict=True):
             if msg and msg.direction != Msg.DIRECTION_IN:
-                raise serializers.ValidationError("Not an incoming message: %d" % msg.id)
+                raise serializers.ValidationError(f"Not an incoming message: {req}")
 
         return value
 
@@ -1697,17 +1713,14 @@ class MsgBulkActionSerializer(WriteSerializer):
         action = self.validated_data["action"]
         label = self.validated_data.get("label")
 
-        requested_message_ids = self.initial_data["messages"]
-        requested_messages = self.validated_data["messages"]
-
-        # requested_messages contains nones where msg no longer exists so compile lists of real messages and missing ids
+        # validated messages has nones where a message no longer exists, which are reported back as they were requested
         messages = []
-        missing_message_ids = []
-        for m, msg in enumerate(requested_messages):
+        missing = []
+        for msg, req in zip(self.validated_data["messages"], self.initial_data["messages"], strict=True):
             if msg is not None:
                 messages.append(msg)
             else:
-                missing_message_ids.append(requested_message_ids[m])
+                missing.append(req)
 
         if action == self.LABEL:
             label.toggle_label(messages, add=True)
@@ -1720,7 +1733,7 @@ class MsgBulkActionSerializer(WriteSerializer):
         elif action == self.RESTORE:
             Msg.bulk_restore(self.context["org"], messages)
 
-        return BulkActionFailure(missing_message_ids) if missing_message_ids else None
+        return BulkActionFailure(missing) if missing else None
 
 
 class ResthookReadSerializer(ReadSerializer):
@@ -1764,7 +1777,7 @@ class ResthookSubscriberWriteSerializer(WriteSerializer):
 
         # make sure this combination doesn't already exist
         if ResthookSubscriber.objects.filter(
-            resthook=resthook, target_url=target_url, is_active=True
+            resthook=resthook, target_url=target_url, deleted_on=None
         ):  # pragma: needs cover
             raise serializers.ValidationError("URL is already subscribed to this event.")
 

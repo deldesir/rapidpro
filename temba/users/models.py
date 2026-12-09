@@ -1,18 +1,28 @@
-import requests
+import time
+from urllib.parse import urljoin
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, UserManager as AuthUserManager
 from django.core.files.base import ContentFile
 from django.core.files.storage import storages
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from temba.utils import audit
 from temba.utils.fields import UploadToIdPathAndRename
+from temba.utils.http import untrusted_session
 from temba.utils.models.base import LegacyIDMixin, UUIDMixin
 from temba.utils.uuid import uuid4
+
+
+def get_sso_only_message(email: str):
+    """
+    Returns the error for an email address whose domain requires SSO, or None.
+    """
+    domain = email.rsplit("@", 1)[-1].lower() if email else ""
+    return {d.lower(): m for d, m in settings.SSO_ONLY_DOMAINS.items()}.get(domain)
 
 
 class UserManager(AuthUserManager):
@@ -52,6 +62,10 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
     EMAIL_FIELD = "email"
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
+
+    AVATAR_MAX_SIZE = 2 * 1024 * 1024  # bytes
+    AVATAR_FETCH_TIMEOUT = 10  # seconds
+    AVATAR_MAX_REDIRECTS = 3
 
     first_name = models.CharField(_("first name"), max_length=150, blank=True)
     last_name = models.CharField(_("last name"), max_length=150, blank=True)
@@ -169,6 +183,27 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
         )
 
     @property
+    def is_sso_only(self) -> bool:
+        """
+        Returns whether this user's email domain is one that can only login with SSO.
+        """
+
+        return bool(get_sso_only_message(self.email))
+
+    def is_sso_session(self, request) -> bool:
+        """
+        Returns whether this user can only login with SSO, and that is how they logged into the given request's
+        session. Their email domain alone isn't enough, as a session can predate its domain becoming SSO only or the
+        user changing to an address on it.
+        """
+        from allauth.account.internal.flows.login import get_authentication_records
+
+        if not self.is_sso_only:
+            return False
+
+        return any(r.get("method") == "socialaccount" for r in get_authentication_records(request, self))
+
+    @property
     def is_mfa_enabled(self) -> bool:
         """
         Returns whether this user has MFA enabled.
@@ -210,10 +245,59 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
     def as_chat_ref(self) -> dict:
         return {"uuid": str(self.uuid), "name": self.name, "avatar": self.avatar.url if self.avatar else None}
 
-    def fetch_avatar(self, url: str):  # pragma: no cover
-        # fetch the avatar from the url and store it locally
-        self.avatar.save(f"{self.pk}_profile.jpg", ContentFile(requests.get(url).content), save=True)
-        self.save(update_fields=["avatar"])
+    def fetch_avatar(self, url: str):
+        """
+        Fetches the image at the given URL and stores it as this user's avatar. The URL comes from a login provider,
+        which may let its users choose it, so it's only kept if it's a reasonably sized image.
+        """
+        deadline = time.monotonic() + self.AVATAR_FETCH_TIMEOUT
+
+        # redirects are followed here rather than by requests, which would read each redirect's body in full
+        with untrusted_session() as session:
+            for _ in range(self.AVATAR_MAX_REDIRECTS + 1):
+                with session.get(
+                    url, timeout=self.AVATAR_FETCH_TIMEOUT, stream=True, allow_redirects=False
+                ) as response:
+                    if response.status_code in (301, 302, 303, 307, 308) and "Location" in response.headers:
+                        url = urljoin(url, response.headers["Location"])
+                    else:
+                        content = self._read_avatar(response, deadline)
+                        break
+
+                if time.monotonic() > deadline:
+                    raise ValueError("avatar is too slow to fetch")
+            else:
+                raise ValueError("avatar URL redirects too many times")
+
+        replaced = self.avatar.name if self.avatar else None
+
+        self.avatar.save(f"{self.pk}_profile.jpg", ContentFile(content), save=False)
+        self.save(update_fields=("avatar",))
+
+        # each avatar is stored under a new name, so remove the one this replaced once that's committed
+        if replaced:
+            storage = self.avatar.storage
+            transaction.on_commit(lambda: storage.delete(replaced))
+
+    def _read_avatar(self, response, deadline: float) -> bytes:
+        if response.status_code != 200:
+            raise ValueError(f"avatar URL returned status {response.status_code}")
+        if not response.headers.get("Content-Type", "").lower().startswith("image/"):
+            raise ValueError("avatar URL isn't an image")
+
+        content_length = response.headers.get("Content-Length", "")
+        if content_length.isdigit() and int(content_length) > self.AVATAR_MAX_SIZE:
+            raise ValueError("avatar is too big")
+
+        # read whatever each socket read gives us, rather than waiting on chunks of a given size, so that a slow
+        # response is noticed as soon as it passes the deadline
+        content = b""
+        while chunk := response.raw.read1(64 * 1024, decode_content=True):
+            content += chunk
+            if len(content) > self.AVATAR_MAX_SIZE or time.monotonic() > deadline:
+                raise ValueError("avatar is too big or too slow to fetch")
+
+        return content
 
     def release(self, user):
         """

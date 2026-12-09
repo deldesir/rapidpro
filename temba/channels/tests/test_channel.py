@@ -61,8 +61,8 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
 
     def test_deactivate(self):
         self.login(self.admin)
-        self.tel_channel.is_active = False
-        self.tel_channel.save(update_fields=("is_active",))
+        self.tel_channel.deleted_on = timezone.now()
+        self.tel_channel.save(update_fields=("deleted_on",))
         response = self.client.get(reverse("channels.channel_read", args=[self.tel_channel.uuid]))
         self.assertEqual(404, response.status_code)
 
@@ -250,7 +250,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         flow.refresh_from_db()
         self.assertTrue(flow.has_issues)
         self.assertNotIn(channel1, flow.channel_dependencies.all())
-        self.assertEqual(0, channel1.triggers.filter(is_active=True).count())
+        self.assertEqual(0, channel1.triggers.filter(deleted_on=None).count())
         self.assertEqual(0, channel1.incidents.filter(ended_on=None).count())
         self.assertEqual(0, channel1.template_translations.count())
 
@@ -259,7 +259,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
 
         # other channel should be unaffected
         self.assertEqual(1, channel2.msgs.filter(status="E").count())
-        self.assertEqual(1, channel2.triggers.filter(is_active=True).count())
+        self.assertEqual(1, channel2.triggers.filter(deleted_on=None).count())
         self.assertEqual(1, channel2.incidents.filter(ended_on=None).count())
         self.assertEqual(1, channel2.template_translations.count())
 
@@ -273,6 +273,32 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         self.assertEqual(
             {(channel2.id, "text:in@2026-11-04")}, set(ChannelTally.objects.values_list("channel", "scope"))
         )
+
+    def test_delete_with_base_translations(self):
+        channel1 = self.create_channel("D3C", "WhatsApp 1", "1234")
+        channel2 = self.create_channel("D3C", "WhatsApp 2", "5678")
+
+        def trans(channel, locale):
+            return TemplateTranslation(channel=channel, locale=locale, status="A", components=[], variables=[])
+
+        # one template only on channel1, another based on channel1 but also with translations on channel2
+        template1 = self.create_template("reminder", [trans(channel1, "eng")])
+        template2 = self.create_template(
+            "welcome", [trans(channel1, "eng"), trans(channel1, "fra"), trans(channel2, "spa")]
+        )
+        self.assertEqual(channel1, template1.base_translation.channel)
+        self.assertEqual(channel1, template2.base_translation.channel)
+        template1_modified_on = template1.modified_on
+
+        # delete without soft deleting first so its translations are still there
+        channel1.delete()
+
+        template1.refresh_from_db()
+        template2.refresh_from_db()
+        self.assertIsNone(template1.base_translation)
+        self.assertGreater(template1.modified_on, template1_modified_on)
+        self.assertEqual(channel2, template2.base_translation.channel)
+        self.assertEqual(1, TemplateTranslation.objects.count())
 
     def test_soft_delete_facebook(self):
         channel = Channel.create(
@@ -291,15 +317,15 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         with patch("requests.post") as mock_post:
             mock_post.return_value = MockResponse(200, json.dumps({"success": True}))
             Trigger.create(self.org, self.admin, Trigger.TYPE_NEW_CONVERSATION, flow, channel=channel)
-            self.assertEqual(1, channel.triggers.filter(is_active=True).count())
+            self.assertEqual(1, channel.triggers.filter(deleted_on=None).count())
 
         with patch("requests.delete") as mock_delete:
             mock_delete.return_value = MockResponse(400, "error")
 
             channel.soft_delete(self.admin)
-            self.assertEqual(0, channel.triggers.filter(is_active=True).count())
-            self.assertEqual(1, channel.triggers.filter(is_active=False).count())
-            self.assertFalse(channel.is_active)
+            self.assertEqual(0, channel.triggers.filter(deleted_on=None).count())
+            self.assertEqual(1, channel.triggers.filter(deleted_on__isnull=False).count())
+            self.assertIsNotNone(channel.deleted_on)
 
     @mock_mailroom
     def test_soft_delete_android(self, mr_mocks):
@@ -311,7 +337,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         android.soft_delete(self.admin)
         android.refresh_from_db()
 
-        self.assertFalse(android.is_active)
+        self.assertIsNotNone(android.deleted_on)
         # and FCM ID now kept
         self.assertEqual("FCM111", android.config.get(Channel.CONFIG_FCM_ID))
         self.assertEqual([call(android)], mr_mocks.calls["android_sync"])
@@ -323,7 +349,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         android2.soft_delete(self.admin, interrupt=False)
         android2.refresh_from_db()
 
-        self.assertFalse(android2.is_active)
+        self.assertIsNotNone(android2.deleted_on)
         self.assertEqual([call(android2)], mr_mocks.calls["android_sync"])
 
         # a channel without a FCM ID (e.g. registered before FCM) can't be synced so we don't try
@@ -335,7 +361,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         android3.soft_delete(self.admin)
         android3.refresh_from_db()
 
-        self.assertFalse(android3.is_active)
+        self.assertIsNotNone(android3.deleted_on)
         self.assertEqual([], mr_mocks.calls["android_sync"])
 
     def test_activity(self):
@@ -568,6 +594,79 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         # a channel which only sends never waits to receive
         send_only = self.create_channel("NX", "Send Only", "+12065551213", country="US", role=Channel.ROLE_SEND)
         response = self.requestView(reverse("channels.channel_read", args=[send_only.uuid]), self.admin)
+        self.assertEqual("Ready", str(response.context["status"]["value"]))
+
+        # a channel which stops receiving, after doing so on most days, has gone quiet and leads to its activity
+        today = timezone.now().date()
+        busy = self.create_channel("NX", "Busy", "+12065551218", country="US")
+        busy_url = reverse("channels.channel_read", args=[busy.uuid])
+        for days_ago in (5, 6, 7, 8, 9, 12, 13, 14, 15):  # as if it's only busy on weekdays
+            self.create_channel_tally(
+                busy, "voice:in" if days_ago == 5 else "text:in", today - timedelta(days=days_ago), 5
+            )
+
+        def assert_busy_status(tone, value, sheet, note=None):
+            response = self.requestView(busy_url, self.admin)
+            status = response.context["status"]
+            self.assertEqual((tone, value, sheet), tuple(str(status[k]) for k in ("tone", "value", "sheet")))
+            if note:
+                self.assertEqual(note, str(status["note"]))
+
+        last = date_format(today - timedelta(days=5), "MONTH_DAY_FORMAT")
+        assert_busy_status(
+            "warn",
+            "Quiet",
+            "activity",
+            f"Nothing has been received since {last}, after messages on most days before that.",
+        )
+        self.assertEqual(today - timedelta(days=5), Channel.objects.get(id=busy.id).get_quiet_since())
+
+        # and stays quiet as the days without anything add up, until it's been so long that it's just not receiving
+        with patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=25)):
+            assert_busy_status("warn", "Quiet", "activity")
+        for days in (26, 45, 350):
+            with patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=days)):
+                assert_busy_status("warn", "Not receiving", "activity", f"Nothing has been received since {last}.")
+
+        # which lasts until too few of the counts it's judged by are still kept
+        with patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=351)):
+            assert_busy_status("good", "Ready", "setup")
+
+        # failing what it sends is the bigger problem
+        self.create_channel_tally(busy, "text:out", yesterday, 100)
+        self.create_channel_tally(busy, "text:failed", yesterday, 60)
+        assert_busy_status("bad", "Unhealthy", "logs")
+        busy.tallies.filter(scope__startswith="text:out@").delete()
+        busy.tallies.filter(scope__startswith="text:failed@").delete()
+
+        # one which can't receive isn't expected to
+        busy.role = Channel.ROLE_SEND
+        busy.save(update_fields=("role",))
+        assert_busy_status("good", "Ready", "setup")
+        busy.role = Channel.ROLE_SEND + Channel.ROLE_RECEIVE
+        busy.save(update_fields=("role",))
+
+        # nor is it quiet until it's been a few days
+        self.create_channel_tally(busy, "text:in", today - timedelta(days=4), 1)
+        assert_busy_status("good", "Ready", "setup")
+
+        # or once it's receiving again
+        busy.tallies.filter(scope=f"text:in@{today - timedelta(days=4)}").delete()
+        assert_busy_status("warn", "Quiet", "activity")
+        self.create_channel_tally(busy, "text:in", today, 1)
+        assert_busy_status("good", "Ready", "setup")
+
+        # including when today's count hasn't been flushed from Valkey yet
+        busy.tallies.filter(scope=f"text:in@{today}").delete()
+        assert_busy_status("warn", "Quiet", "activity")
+        get_valkey_connection().hset("{tallies}:live", f"C{busy.id}|voice:in@{today.isoformat()}", 1)
+        assert_busy_status("good", "Ready", "setup")
+
+        # and one which only ever received now and then isn't quiet for not doing so lately
+        occasional = self.create_channel("NX", "Occasional", "+12065551219", country="US")
+        for days_ago in range(5, 13):
+            self.create_channel_tally(occasional, "text:in", today - timedelta(days=days_ago), 5)
+        response = self.requestView(reverse("channels.channel_read", args=[occasional.uuid]), self.admin)
         self.assertEqual("Ready", str(response.context["status"]["value"]))
 
         # one which has sent and failed too few to judge isn't failing, however many of them failed

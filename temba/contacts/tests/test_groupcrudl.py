@@ -88,7 +88,7 @@ class ContactGroupCRUDLTest(TembaTest, CRUDLTestMixin):
         for i in range(10):
             ContactGroup.create_manual(self.org, self.admin, "group%d" % i)
 
-        self.assertEqual(10, ContactGroup.objects.filter(is_active=True, is_system=False).count())
+        self.assertEqual(10, ContactGroup.objects.filter(deleted_on=None, is_system=False).count())
 
         # check we get the limit warning when we've reached the limit
         response = self.requestView(url, self.admin)
@@ -290,7 +290,7 @@ class ContactGroupCRUDLTest(TembaTest, CRUDLTestMixin):
             schedule=schedule1,
         )
         self.assertEqual(1, group3.triggers.count())
-        self.assertEqual(trigger1, group3.triggers.get(is_active=True, keywords=trigger1.keywords))
+        self.assertEqual(trigger1, group3.triggers.get(deleted_on=None, keywords=trigger1.keywords))
 
         # create a group which is used by a flow (soft), a trigger (soft), and a campaign (hard dependency)
         group4 = self.create_group("Group 4", contacts=[])
@@ -359,7 +359,7 @@ class ContactGroupCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # check that the trigger is deleted
         trigger1.refresh_from_db()
-        self.assertFalse(trigger1.is_active)
+        self.assertIsNotNone(trigger1.deleted_on)
 
         # a group with hard dependents can't be deleted
         response = self.assertDeleteFetch(delete_group4_url, [self.admin])
@@ -372,11 +372,11 @@ class ContactGroupCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # check that the flow is not deleted
         flow3.refresh_from_db()
-        self.assertTrue(flow3.is_active)
+        self.assertIsNone(flow3.deleted_on)
 
         # check that the trigger is not deleted
         trigger2.refresh_from_db()
-        self.assertTrue(trigger2.is_active)
+        self.assertIsNone(trigger2.deleted_on)
 
         # check that the campaign is not deleted
         campaign1.refresh_from_db()

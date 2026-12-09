@@ -406,7 +406,7 @@ class TriggerTest(TembaTest):
         flow_ref = {"uuid": str(flow.uuid), "name": "Test"}
 
         def unarchived_count():
-            return Trigger.objects.filter(org=self.org, is_active=True, is_archived=False).count()
+            return Trigger.objects.filter(org=self.org, deleted_on=None, is_archived=False).count()
 
         self._import_trigger({"trigger_type": "C", "flow": flow_ref, "groups": []})
         catchall = Trigger.objects.get(trigger_type="C")
@@ -599,21 +599,21 @@ class TriggerTest(TembaTest):
         trigger.soft_delete(self.admin)
 
         trigger.refresh_from_db()
-        self.assertFalse(trigger.is_active)
+        self.assertIsNotNone(trigger.deleted_on)
         self.assertIsNone(trigger.schedule)
 
         self.assertEqual(0, Schedule.objects.count())
 
         # flow, channel and group are unaffected
         flow.refresh_from_db()
-        self.assertTrue(flow.is_active)
+        self.assertIsNone(flow.deleted_on)
         self.assertFalse(flow.is_archived)
 
         group.refresh_from_db()
-        self.assertTrue(group.is_active)
+        self.assertIsNone(group.deleted_on)
 
         channel.refresh_from_db()
-        self.assertTrue(channel.is_active)
+        self.assertIsNone(channel.deleted_on)
 
         # now do real delete
         trigger.delete()
