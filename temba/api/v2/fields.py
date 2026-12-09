@@ -290,7 +290,7 @@ class CampaignEventField(TembaModelField):
     model = CampaignEvent
 
     def get_queryset(self):
-        return self.model.objects.filter(campaign__org=self.context["org"], is_active=True)
+        return self.model.objects.filter(campaign__org=self.context["org"], deleted_on=None)
 
 
 class ChannelField(TembaModelField):
@@ -325,7 +325,7 @@ class ContactField(TembaModelField):
         return rep
 
     def get_queryset(self):
-        return self.model.objects.filter(org=self.context["org"], is_active=True)
+        return self.model.objects.filter(org=self.context["org"], deleted_on=None)
 
     def get_object(self, value):
         # try to normalize as URN but don't blow up if it's a UUID
@@ -336,7 +336,11 @@ class ContactField(TembaModelField):
 
         contact_ids_with_urn = list(ContactURN.objects.filter(identity=as_urn).values_list("contact_id", flat=True))
 
-        return self.get_queryset().filter(Q(uuid=value) | Q(id__in=contact_ids_with_urn)).first()
+        query = Q(id__in=contact_ids_with_urn)
+        if is_uuid(value):
+            query |= Q(uuid=value)
+
+        return self.get_queryset().filter(query).first()
 
 
 class ContactFieldField(TembaModelField):
@@ -405,7 +409,7 @@ class MediaField(TembaModelField):
 
 class MessageField(TembaModelField):
     model = Msg
-    lookup_fields = ("id",)
+    lookup_fields = ("uuid", "id")
 
     # messages get archived automatically so don't error if a message doesn't exist
     require_exists = False

@@ -3,6 +3,7 @@ from unittest.mock import call, patch
 from django_valkey import get_valkey_connection
 
 from django.urls import reverse
+from django.utils import timezone
 
 from temba.campaigns.models import Campaign, CampaignEvent
 from temba.contacts.models import ContactField, ContactGroup
@@ -77,7 +78,7 @@ class FlowTest(TembaTest, CRUDLTestMixin):
 
         flow.refresh_from_db()
         self.assertEqual("Ticket", flow.name)
-        self.assertEqual(1, self.org.flows.filter(is_active=True, name__istartswith="Ticket").count())
+        self.assertEqual(1, self.org.flows.filter(deleted_on=None, name__istartswith="Ticket").count())
 
     @mock_mailroom
     def test_publishes_asset_changed(self, mr_mocks):
@@ -119,7 +120,7 @@ class FlowTest(TembaTest, CRUDLTestMixin):
         )
         self.assertEqual("New Name", Flow.objects.get(id=flow.id).name)
 
-        # a rename on an instance loaded without is_active costs no extra queries when the name is unchanged
+        # a rename on an instance loaded without deleted_on costs no extra queries when the name is unchanged
         partial = Flow.objects.only("id", "name").get(id=flow.id)
 
         with self.assertNumQueries(1):
@@ -160,7 +161,7 @@ class FlowTest(TembaTest, CRUDLTestMixin):
 
         flow.refresh_from_db()
         self.assertEqual(flow.is_archived, True)
-        self.assertEqual(flow.is_active, True)
+        self.assertIsNone(flow.deleted_on)
 
     @mock_mailroom
     def test_soft_delete(self, mr_mocks):
@@ -176,7 +177,7 @@ class FlowTest(TembaTest, CRUDLTestMixin):
         flow.refresh_from_db()
         self.assertTrue(flow.name.startswith("deleted-"))
         self.assertFalse(flow.is_archived)
-        self.assertFalse(flow.is_active)
+        self.assertIsNotNone(flow.deleted_on)
         self.assertEqual(0, flow.global_dependencies.count())
         self.assertEqual(0, flow.tallies.count())
 
@@ -277,8 +278,8 @@ class FlowTest(TembaTest, CRUDLTestMixin):
         flow.is_archived = False
         flow.save(update_fields=("is_archived",))
 
-        campaign_event.is_active = False
-        campaign_event.save(update_fields=("is_active",))
+        campaign_event.deleted_on = timezone.now()
+        campaign_event.save(update_fields=("deleted_on",))
 
         # can archive if the campaign is not archived with no active event
         Flow.apply_action_archive(self.admin, Flow.objects.filter(pk=flow.pk))
@@ -350,6 +351,23 @@ class FlowTest(TembaTest, CRUDLTestMixin):
         self.assertFalse(response.context["mutable"])
         self.assertFalse(response.context["can_start"])
         self.assertFalse(response.context["can_simulate"])
+
+    def test_update_dependencies_global_keys(self):
+        flow = self.create_flow("Test")
+        long_key = "immunization_campaigner_skills_tasks_pco"
+        self.assertGreater(len(long_key), Global.MAX_KEY_LEN)
+
+        flow.update_dependencies(
+            [
+                {"type": "global", "key": "org_name"},
+                {"type": "global", "key": long_key},
+                {"type": "global", "key": "Bad Key"},
+            ]
+        )
+
+        # valid key is created, invalid ones are skipped rather than raising
+        self.assertEqual(["org_name"], list(self.org.globals.values_list("key", flat=True)))
+        self.assertEqual(["org_name"], [g.key for g in flow.global_dependencies.all()])
 
     def test_save_revision(self):
         self.login(self.admin)
@@ -839,14 +857,14 @@ class FlowTest(TembaTest, CRUDLTestMixin):
 
         # flow should no longer be active
         flow.refresh_from_db()
-        self.assertFalse(flow.is_active)
+        self.assertIsNotNone(flow.deleted_on)
 
         # runs should not be deleted
         self.assertEqual(flow.runs.count(), 2)
 
         # our campaign event and trigger should no longer be active
         event1.refresh_from_db()
-        self.assertFalse(event1.is_active)
+        self.assertIsNotNone(event1.deleted_on)
 
         trigger.refresh_from_db()
-        self.assertFalse(trigger.is_active)
+        self.assertIsNotNone(trigger.deleted_on)

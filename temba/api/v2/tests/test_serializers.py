@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from django.conf import settings
+from django.utils import timezone
 
 from temba.api.v2 import fields
 from temba.campaigns.models import Campaign, CampaignEvent
@@ -31,7 +32,7 @@ class FieldsTest(APITest):
         self.assert_field(
             fields.ContactField(source="test"),
             submissions={
-                joe.uuid: joe,  # by UUID
+                str(joe.uuid): joe,  # by UUID
                 joe.get_urn().urn: joe,  # by URN
                 0: serializers.ValidationError,
                 (joe.uuid, frank.uuid): serializers.ValidationError,
@@ -44,7 +45,7 @@ class FieldsTest(APITest):
         self.assert_field(
             fields.ContactField(source="test", as_summary=True),
             submissions={
-                joe.uuid: joe,  # by UUID
+                str(joe.uuid): joe,  # by UUID
                 joe.get_urn().urn: joe,  # by URN
                 0: serializers.ValidationError,
                 (joe.uuid, frank.uuid): serializers.ValidationError,
@@ -74,7 +75,7 @@ class FieldsTest(APITest):
         self.assert_field(
             fields.ContactField(source="test", many=True),
             submissions={
-                (joe.uuid, frank.uuid): [joe, frank],
+                (str(joe.uuid), str(frank.uuid)): [joe, frank],
                 joe.uuid: serializers.ValidationError,
             },
             representations={
@@ -94,7 +95,7 @@ class FieldsTest(APITest):
             self.assert_field(
                 fields.ContactField(source="test"),
                 submissions={
-                    joe.uuid: joe,  # by UUID
+                    str(joe.uuid): joe,  # by UUID
                     joe.get_urn().urn: joe,  # by URN
                     0: serializers.ValidationError,
                     (joe.uuid, frank.uuid): serializers.ValidationError,
@@ -109,7 +110,7 @@ class FieldsTest(APITest):
             self.assert_field(
                 fields.ContactField(source="test", as_summary=True),
                 submissions={
-                    joe.uuid: joe,  # by UUID
+                    str(joe.uuid): joe,  # by UUID
                     joe.get_urn().urn: joe,  # by URN
                     0: serializers.ValidationError,
                     (joe.uuid, frank.uuid): serializers.ValidationError,
@@ -326,8 +327,8 @@ class FieldsTest(APITest):
         self.assertRaises(serializers.ValidationError, field.to_internal_value, event.uuid)
 
         deleted_channel = self.create_channel("A", "My Android", "123456")
-        deleted_channel.is_active = False
-        deleted_channel.save(update_fields=("is_active",))
+        deleted_channel.deleted_on = timezone.now()
+        deleted_channel.save(update_fields=("deleted_on",))
 
         self.assert_field(
             fields.ChannelField(source="test"),

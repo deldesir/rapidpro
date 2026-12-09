@@ -31,9 +31,9 @@ from temba import mailroom
 from temba.orgs.models import BaseTally, DependencyMixin, Org
 from temba.utils import dynamo, on_transaction_commit, redact
 from temba.utils.models import (
+    DeletedOnMixin,
     JSONAsTextField,
     LegacyIDMixin,
-    LegacyIsActiveMixin,
     OrgAsset,
     UUIDMixin,
     delete_in_batches,
@@ -260,7 +260,7 @@ def _get_default_channel_scheme():
     return ["tel"]
 
 
-class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
+class Channel(LegacyIDMixin, OrgAsset, DeletedOnMixin, DependencyMixin):
     """
     Notes:
         - we want to reuse keys as much as possible (2018-10-11)
@@ -300,6 +300,13 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
     # a failing channel which has sent at least this many messages today, failing fewer of them than the degraded rate,
     # is recovering, as failures follow their sends within minutes rather than days
     RECOVERING_MIN_SENT = 20
+
+    # a channel which receives nothing for more than this many days, after receiving on most of the baseline days up to
+    # then, has gone quiet. The minimum lets in weekday-only channels, and the silence needed rides out a long weekend.
+    QUIET_DAYS = 4
+    QUIET_BASELINE_DAYS = 14
+    QUIET_BASELINE_MIN_DAYS = 9
+    QUIET_RECENT_DAYS = 30
 
     # speed only matters when sending to a lot of contacts, so it's only flagged for workspaces with more than this
     SPEED_MIN_CONTACTS = 50_000
@@ -706,12 +713,21 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
         """
         return self._get_recent_failures([self]).get(self.id)
 
+    def get_quiet_since(self) -> date | None:
+        """
+        The day this channel last received anything if it has gone quiet since, i.e. stopped receiving after doing so on
+        most days, or None if it hasn't
+        """
+        return self._get_quiet_since([self]).get(self.id)
+
     @cached_property
     def health(self) -> "ChannelHealth":
         """
         Whether this channel is working, judged by the first thing found wrong with it
         """
-        return self._judge_health(self.is_send_paused, self.get_recent_failures, self.has_received)
+        return self._judge_health(
+            self.is_send_paused, self.get_recent_failures, self.get_quiet_since, self.has_received
+        )
 
     @classmethod
     def prefetch_health(cls, channels):
@@ -723,14 +739,18 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
 
         paused = cls._get_send_paused(enabled)
         failures = cls._get_recent_failures([c for c in enabled if cls.ROLE_SEND in c.role])
+        quiet = cls._get_quiet_since([c for c in enabled if cls.ROLE_RECEIVE in c.role])
         received = cls._get_received([c for c in enabled if c.type.config_ui and cls.ROLE_RECEIVE in c.role])
 
         for c in channels:
             c.__dict__["health"] = c._judge_health(
-                lambda c=c: c.id in paused, lambda c=c: failures.get(c.id), lambda c=c: c.id in received
+                lambda c=c: c.id in paused,
+                lambda c=c: failures.get(c.id),
+                lambda c=c: quiet.get(c.id),
+                lambda c=c: c.id in received,
             )
 
-    def _judge_health(self, is_send_paused, get_recent_failures, has_received) -> "ChannelHealth":
+    def _judge_health(self, is_send_paused, get_recent_failures, get_quiet_since, has_received) -> "ChannelHealth":
         """
         Judges this channel's health from the given lookups of its inputs, called only as each is needed
         """
@@ -782,6 +802,15 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
 
                 # either is a problem with its health, so is red - the word says how bad
                 return H("bad", _("Unhealthy") if unhealthy else _("Degraded"), note, H.CAUSE_FAILING, since)
+        # amber as a channel that's stopped receiving needn't be broken, only worth a look
+        if self.ROLE_RECEIVE in self.role and (quiet_since := get_quiet_since()):
+            args = {"date": date_format(quiet_since, "MONTH_DAY_FORMAT")}
+            if (timezone.now().date() - quiet_since).days > self.QUIET_RECENT_DAYS:
+                note = _("Nothing has been received since %(date)s.") % args
+                return H("warn", _("Not receiving"), note, H.CAUSE_QUIET, quiet_since)
+
+            note = _("Nothing has been received since %(date)s, after messages on most days before that.") % args
+            return H("warn", _("Quiet"), note, H.CAUSE_QUIET, quiet_since)
         if self._can_wait() and not has_received():
             return H("warn", _("Waiting"), self.WAITING_NOTE, H.CAUSE_WAITING)
         return H("good", _("Ready"), _("Sending and receiving messages."), None)
@@ -838,6 +867,51 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
         rest = [c for c in rest if c.id not in received]
         totals = ChannelTally.get_daily_totals_by_channel(rest, scopes, today, today + timedelta(days=1))
         return received | {channel_id for (channel_id, _day, _scope), count in totals.items() if count > 0}
+
+    @classmethod
+    def _get_quiet_since(cls, channels) -> dict[int, date]:
+        """
+        The day each of the given channels last received anything, by channel id, for those which have gone quiet since,
+        omitting the rest. The days it's judged to have been receiving on are those up to the last, rather than up to
+        today, so that it stays quiet as the days without anything add up - until the counts for too many of those days
+        are older than daily counts are kept for, which leaves too little to judge it by.
+        """
+        if not channels:
+            return {}
+
+        today = timezone.now().date()
+        scopes = [cls.TALLY_TEXT_IN, cls.TALLY_VOICE_IN]
+        received = defaultdict(set)  # days that anything was received on, by channel id
+
+        def read(channels, since, until):
+            for (channel_id, day, _scope), count in ChannelTally.get_daily_totals_by_channel(
+                channels, scopes, since, until
+            ).items():
+                if count > 0:
+                    received[channel_id].add(day)
+
+        # most channels will have received something recently, so only those which haven't need reading further back,
+        # and only if they're old enough for there to be anything there
+        recent_since = today - timedelta(days=cls.QUIET_RECENT_DAYS + cls.QUIET_BASELINE_DAYS - 1)
+        read(channels, recent_since, today + timedelta(days=1))
+
+        recent_cutoff = today - timedelta(days=cls.QUIET_RECENT_DAYS)
+        older = [
+            c
+            for c in channels
+            if c.created_on.date() <= recent_since and max(received.get(c.id, ()), default=date.min) < recent_cutoff
+        ]
+        if older:
+            read(older, today - timedelta(days=cls.TALLY_RETENTION_DAYS), recent_since)
+
+        quiet = {}
+        for channel_id, days in received.items():
+            last = max(days)
+            if (today - last).days <= cls.QUIET_DAYS:
+                continue
+            if sum(1 for d in days if (last - d).days < cls.QUIET_BASELINE_DAYS) >= cls.QUIET_BASELINE_MIN_DAYS:
+                quiet[channel_id] = last
+        return quiet
 
     @classmethod
     def _get_recent_failures(cls, channels) -> dict[int, "RecentFailures"]:
@@ -915,8 +989,8 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
 
         # make the channel inactive
         self.modified_by = user
-        self.is_active = False
-        self.save(update_fields=("is_active", "modified_by", "modified_on"))
+        self.deleted_on = timezone.now()
+        self.save(update_fields=("deleted_on", "modified_by", "modified_on"))
 
         if interrupt:
             # delay mailroom call for 5 seconds, so mailroom assets cache expires
@@ -931,7 +1005,7 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
                 logger.error(f"Unable to sync a deleted android channel: {str(e)}", exc_info=True)
 
         # any triggers associated with our channel get archived and soft deleted
-        for trigger in self.triggers.filter(is_active=True):
+        for trigger in self.triggers.filter(deleted_on=None):
             try:
                 trigger.archive(user)
             except Exception as e:
@@ -951,9 +1025,21 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
         for trigger in self.triggers.all():
             trigger.delete()
 
+        from temba.templates.models import Template
+
         delete_in_batches(self.incidents.all())
-        delete_in_batches(self.http_logs.all())
+
+        # batch deletion skips TemplateTranslation.delete, so templates based on our translations must be cleared
+        # first and rebased on what's left afterwards
+        based_templates = Template.objects.filter(base_translation__channel=self)
+        based_template_ids = list(based_templates.values_list("id", flat=True))
+        based_templates.update(base_translation=None, modified_on=timezone.now())
+
         delete_in_batches(self.template_translations.all())
+
+        for template in Template.objects.filter(id__in=based_template_ids):
+            template.update_base()
+
         delete_in_batches(self.tallies.all(), pk="pk")
 
         super().delete()
@@ -1004,7 +1090,7 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
         return None
 
     @classmethod
-    def prefetch_activity_series(cls, channels):
+    def prefetch_activity_series(cls, channels, *, using: str = "default"):
         """
         Prefetches the daily counts required by get_activity_series, in one read for channels of the same workspace
         """
@@ -1014,7 +1100,9 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
             return
 
         since, until = cls._get_activity_period()
-        totals = ChannelTally.get_daily_totals_by_channel(channels, cls._get_activity_scopes(), since, until)
+        totals = ChannelTally.get_daily_totals_by_channel(
+            channels, cls._get_activity_scopes(), since, until, using=using
+        )
 
         by_channel = defaultdict(dict)
         for (channel_id, day, scope), count in totals.items():
@@ -1117,9 +1205,9 @@ class Channel(LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
 
         indexes = [
             models.Index(
-                name="channels_android_last_seen",
+                name="channels_android_by_last_seen",
                 fields=("last_seen",),
-                condition=Q(channel_type="A", is_active=True, last_seen__isnull=False),
+                condition=Q(channel_type="A", deleted_on=None, last_seen__isnull=False),
             ),
         ]
         constraints = [models.CheckConstraint(condition=Q(tps__gt=0), name="channel_tps_positive")]
@@ -1148,13 +1236,15 @@ class ChannelHealth:
     CAUSE_PAUSED = "paused"
     CAUSE_SYNC = "sync"
     CAUSE_FAILING = "failing"
+    CAUSE_QUIET = "quiet"
     CAUSE_WAITING = "waiting"
 
     tone: str  # good, warn or bad, or empty when the channel is off
     value: str
     note: str
     cause: str | None
-    since: date | None = None  # when failing, the day the earliest of the sends it's judged by was sent
+    # when failing, the day the earliest of the sends it's judged by was sent, and when quiet, the day it last received
+    since: date | None = None
 
     def as_json(self) -> dict:
         return {"tone": self.tone, "value": str(self.value), "note": str(self.note), "cause": self.cause}
@@ -1173,13 +1263,13 @@ class ChannelTally(BaseTally):
 
     @classmethod
     def get_daily_totals_by_channel(
-        cls, channels, scopes: list[str], since: date, until: date
+        cls, channels, scopes: list[str], since: date, until: date, *, using: str = "default"
     ) -> dict[tuple[int, date, str], int]:
         """
         Gets totals by channel id, day and scope for the given undated scopes of each of the given channels over days
-        from since up to until, omitting those with no total.
+        from since up to until, omitting those with no total. See BaseTally._get_daily_totals for using.
         """
-        return cls._get_daily_totals([c.id for c in channels], scopes, since, until)
+        return cls._get_daily_totals([c.id for c in channels], scopes, since, until, using=using)
 
     class Meta:
         indexes = [

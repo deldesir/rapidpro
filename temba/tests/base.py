@@ -174,6 +174,17 @@ class TembaTest(SmartminTest):
             session.update({"org_id": choose_org.id})
             session.save()
 
+    def login_with_sso(self, user, *, choose_org=None):
+        """
+        Logs in the given user with a session that records them as having logged in with SSO
+        """
+        self.login(user, choose_org=choose_org)
+
+        session = self.client.session
+        session["account_authentication_methods"] = [{"method": "socialaccount", "at": 0, "provider": "google"}]
+        session["account_authentication_methods_user"] = str(user.pk)
+        session.save()
+
     def load_json(self, path: str, substitutions=None) -> dict:
         """
         Loads a JSON test file from a path relative to the test data directory
@@ -842,6 +853,43 @@ class TembaTest(SmartminTest):
             }
         )
 
+    def create_webhook_log(self, flow, url: str, status_code: int, *, created_on=None, org=None) -> str:
+        """
+        Adds a log of a webhook call made by a flow, as mailroom writes it to DynamoDB
+        """
+        org = org or flow.org
+        created_on = created_on or timezone.now()
+        uuid = uuid7(created_on)
+        is_error = status_code == 0 or status_code >= 400
+        http_log = {
+            "url": url,
+            "status_code": status_code,
+            "request": f"GET {url} HTTP/1.1\r\n\r\n",
+            "response": f"HTTP/1.1 {status_code}\r\n\r\n" if status_code else "",
+            "elapsed_ms": 12,
+            "retries": 0,
+            "created_on": created_on.isoformat(),
+        }
+        dynamo.MAIN.put_item(
+            Item={
+                "PK": f"org#{org.uuid}#whk#{str(uuid)[-1]}",
+                "SK": f"log#{uuid}",
+                "OrgID": org.id,
+                "TTL": int((created_on + timedelta(days=7)).timestamp()),
+                "Data": {
+                    "type": "webhook_called",
+                    "flow_uuid": str(flow.uuid),
+                    "url": url,
+                    "status_code": status_code,
+                    "elapsed_ms": 12,
+                    "created_on": created_on.isoformat(),
+                    "is_error": is_error,
+                },
+                "DataGZ": dynamo.dump_jsongz({"http_logs": [http_log], "errors": []}),
+            }
+        )
+        return str(uuid)
+
     def create_channel_event(self, channel, urn, event_type, occurred_on=None, extra=None):
         urn_obj = contact_urn_lookup(channel.org, urn)
         if urn_obj:
@@ -1075,7 +1123,9 @@ class AnonymousOrg:
 
 class MockReadOnly:
     """
-    Context manager which mocks calls to .using("readonly") on querysets and records the model types.
+    Context manager which mocks calls to .using("readonly") on querysets and records the model types. Tally reads of
+    earlier days, which pick their connection by alias, are recorded as their tally model and given the default
+    connection too, as the readonly connection is outside the test's transaction.
     """
 
     def __init__(self, test_class, assert_models: set = None):
@@ -1084,18 +1134,30 @@ class MockReadOnly:
         self.actual_models = set()
 
     def __enter__(self):
-        self.patch_using = patch("django.db.models.query.QuerySet.using", autospec=True)
-        mock_using = self.patch_using.start()
-
         def using(qs, alias):
             if alias == "readonly":
                 self.actual_models.add(qs.model)
             return qs
 
-        mock_using.side_effect = using
+        from temba.orgs.models import BaseTally
+
+        get_daily_totals = BaseTally._get_daily_totals.__func__
+
+        def get_daily_totals_on_default(cls, *args, using: str = "default", **kwargs):
+            if using == "readonly":
+                self.actual_models.add(cls)
+            return get_daily_totals(cls, *args, using="default", **kwargs)
+
+        self.patches = [
+            patch("django.db.models.query.QuerySet.using", autospec=True, side_effect=using),
+            patch.object(BaseTally, "_get_daily_totals", classmethod(get_daily_totals_on_default)),
+        ]
+        for p in self.patches:
+            p.start()
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self.patch_using.stop()
+        for p in self.patches:
+            p.stop()
 
         if self.assert_models:
             self.test_class.assertEqual(self.assert_models, self.actual_models)

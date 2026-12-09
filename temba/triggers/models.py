@@ -2,13 +2,14 @@ from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Case, Q, When
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from temba.channels.models import Channel
 from temba.contacts.models import Contact, ContactGroup
 from temba.flows.models import Flow
 from temba.orgs.models import Org
-from temba.utils.models import CreatedByMixin, LegacyIsActiveMixin, ModifiedByMixin, OrgLimitMixin, UUIDMixin
+from temba.utils.models import CreatedByMixin, DeletedOnMixin, ModifiedByMixin, OrgLimitMixin, UUIDMixin
 
 
 class TriggerType:
@@ -71,7 +72,7 @@ class ChannelTriggerType(TriggerType):
     export_fields = TriggerType.export_fields + ("channel",)
 
 
-class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyIsActiveMixin):
+class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
     """
     A Trigger is used to start a user in a flow based on an event. For example, triggers might fire for missed calls,
     inbound messages starting with a keyword, or on a repeating schedule.
@@ -201,7 +202,8 @@ class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyI
         self.is_archived = False
         self.save(update_fields=("modified_by", "modified_on", "is_archived"))
 
-        if self.schedule:
+        # a suspended org's schedules stay paused until it's reactivated
+        if self.schedule and self.org.status != self.org.STATUS_SUSPENDED:
             self.schedule.resume()
 
         # archive any conflicts
@@ -234,7 +236,7 @@ class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyI
         if trigger_type == Trigger.TYPE_SCHEDULE:  # schedule triggers never conflict
             return cls.objects.none()
 
-        conflicts = org.triggers.filter(is_active=True, trigger_type=trigger_type)
+        conflicts = org.triggers.filter(deleted_on=None, trigger_type=trigger_type)
 
         if not include_archived:
             conflicts = conflicts.filter(is_archived=False)
@@ -290,7 +292,7 @@ class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyI
         trigger_def = {k: v for k, v in definition.items() if k in trigger_type.export_fields}
 
         flow_uuid = trigger_def["flow"]["uuid"]
-        flow = org.flows.get(uuid=flow_uuid, is_active=True)
+        flow = org.flows.get(uuid=flow_uuid, deleted_on=None)
 
         # flow types can't be checked before the flows in the same export are imported, and are checked before
         # resolving groups so that a skipped trigger doesn't leave behind groups that nothing uses
@@ -303,7 +305,7 @@ class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyI
 
         channel = None
         if "channel" in trigger_def and isinstance(trigger_def["channel"], dict):
-            channel = org.channels.filter(uuid=trigger_def["channel"]["uuid"], is_active=True).first()
+            channel = org.channels.filter(uuid=trigger_def["channel"]["uuid"], deleted_on=None).first()
 
         keywords = trigger_def.get("keywords")
         match_type = None
@@ -362,9 +364,9 @@ class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyI
             if not group:
                 group = ContactGroup.create_manual(org, user, spec["name"])  # pragma: needs cover
 
-            if not group.is_active:  # pragma: needs cover
-                group.is_active = True
-                group.save(update_fields=("is_active", "modified_on"))
+            if group.deleted_on:  # pragma: needs cover
+                group.deleted_on = None
+                group.save(update_fields=("deleted_on", "modified_on"))
 
             groups.append(group)
 
@@ -470,9 +472,9 @@ class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyI
         schedule = self.schedule
 
         self.schedule = None
-        self.is_active = False
+        self.deleted_on = timezone.now()
         self.modified_by = user
-        self.save(update_fields=("schedule", "is_active", "modified_by", "modified_on"))
+        self.save(update_fields=("schedule", "deleted_on", "modified_by", "modified_on"))
 
         if schedule:
             schedule.delete()
@@ -483,11 +485,10 @@ class Trigger(UUIDMixin, OrgLimitMixin, CreatedByMixin, ModifiedByMixin, LegacyI
     class Meta:
         verbose_name = _("Trigger")
         verbose_name_plural = _("Triggers")
-
         constraints = [
             # ensure that scheduled triggers have a schedule
             models.CheckConstraint(
-                condition=~Q(trigger_type="S") | Q(schedule__isnull=False) | Q(is_active=False),
+                condition=~Q(trigger_type="S") | Q(schedule__isnull=False) | Q(deleted_on__isnull=False),
                 name="triggers_scheduled_trigger_has_schedule",
             ),
         ]

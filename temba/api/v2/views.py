@@ -43,7 +43,6 @@ from ..support import (
     InvalidQueryError,
     LabelMsgUUIDCursorPagination,
     ModifiedOnCursorPagination,
-    OrgUserRateThrottle,
     UUIDCursorPagination,
     record_deprecated,
 )
@@ -165,7 +164,6 @@ class BaseEndpoint(BaseAPIView):
     authentication_classes = (APISessionAuthentication, APITokenAuthentication, APIBasicAuthentication)
     permission_classes = (SSLPermission, APIPermission)
     renderer_classes = (DocumentationRenderer, JSONRenderer)
-    throttle_classes = (OrgUserRateThrottle,)
     throttle_scope = "v2"
 
 
@@ -211,6 +209,9 @@ class RootView(BaseEndpoint):
     All endpoints follow standard REST conventions. You can list a set of resources by making a `GET` request to the
     endpoint, create or update resources by making a `POST` request, or delete a resource with a `DELETE` request.
 
+    `POST` request bodies must be JSON, sent with a `Content-Type: application/json` header. The only exception is
+    uploading to [/api/v2/media](/api/v2/media), which takes a multipart form.
+
     ## Status Codes
 
     The success or failure of requests is represented by status codes as well as a message in the response body:
@@ -223,6 +224,7 @@ class RootView(BaseEndpoint):
                 response will contain details.
      * **403**: You do not have permission to access this resource, or your workspace is suspended.
      * **404**: The resource was not found (returned by `POST` and `DELETE` methods).
+     * **415**: The request body was not in a supported format, e.g. form data sent to an endpoint that takes JSON.
      * **429**: You have exceeded the rate limit for this endpoint (see below).
 
     ## Rate Limiting
@@ -602,7 +604,7 @@ class BroadcastsEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
         return self.filter_before_after(queryset, "created_on")
 
     def prepare_for_serialization(self, object_list, using: str):
-        BroadcastMsgCount.bulk_annotate(object_list)
+        BroadcastMsgCount.bulk_annotate(object_list, using=using)
 
     @classmethod
     def get_read_explorer(cls):
@@ -876,11 +878,11 @@ class CampaignEventsEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, BaseEn
     pagination_class = CreatedOnCursorPagination
 
     def derive_queryset(self):
-        return self.model.objects.filter(campaign__org=self.request.org, is_active=True)
+        return self.model.objects.filter(campaign__org=self.request.org, deleted_on=None)
 
     def filter_queryset(self, queryset):
         params = self.request.query_params
-        queryset = queryset.filter(is_active=True)
+        queryset = queryset.filter(deleted_on=None)
         org = self.request.org
 
         # filter by UUID (optional)
@@ -1032,7 +1034,7 @@ class ChannelsEndpoint(ListAPIMixin, BaseEndpoint):
 
     def filter_queryset(self, queryset):
         params = self.request.query_params
-        queryset = queryset.filter(is_active=True)
+        queryset = queryset.filter(deleted_on=None)
 
         # filter by UUID (optional)
         if uuid := self.get_uuid_param("uuid"):
@@ -1085,7 +1087,7 @@ class ChannelEventsEndpoint(ListAPIMixin, BaseEndpoint):
         # filter by contact (optional)
         contact_uuid = params.get("contact")
         if contact_uuid:
-            contact = Contact.objects.filter(org=org, is_active=True, uuid=contact_uuid).first()
+            contact = is_uuid(contact_uuid) and org.contacts.filter(deleted_on=None, uuid=contact_uuid).first()
             if contact:
                 queryset = queryset.filter(contact=contact)
             else:
@@ -1245,7 +1247,7 @@ class ContactsEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, BaseEndpoint
         org = self.request.org
 
         deleted_only = str_to_bool(params.get("deleted"))
-        queryset = queryset.filter(is_active=(not deleted_only))
+        queryset = queryset.filter(deleted_on__isnull=not deleted_only)
 
         # filter by UUID (optional)
         if uuid := self.get_uuid_param("uuid"):
@@ -1467,7 +1469,7 @@ class DefinitionsEndpoint(BaseEndpoint):
         include = DefinitionsEndpoint.Depends[include]
 
         if flow_uuids:
-            flows = set(Flow.objects.filter(uuid__in=flow_uuids, org=org, is_active=True))
+            flows = set(Flow.objects.filter(uuid__in=flow_uuids, org=org, deleted_on=None))
         else:
             flows = set()
 
@@ -1582,14 +1584,14 @@ class FieldsEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
         return (
             self.model.objects.filter(org=org, deleted_on=None, is_proxy=False)
             .annotate(
-                flow_count=SubqueryCount(Flow.objects.filter(field_dependencies__id=OuterRef("id"), is_active=True))
+                flow_count=SubqueryCount(Flow.objects.filter(field_dependencies__id=OuterRef("id"), deleted_on=None))
             )
             .annotate(
-                group_count=SubqueryCount(ContactGroup.objects.filter(query_fields__id=OuterRef("id"), is_active=True))
+                group_count=SubqueryCount(ContactGroup.objects.filter(query_fields__id=OuterRef("id"), deleted_on=None))
             )
             .annotate(
                 campaignevent_count=SubqueryCount(
-                    CampaignEvent.objects.filter(relative_to__id=OuterRef("id"), is_active=True)
+                    CampaignEvent.objects.filter(relative_to__id=OuterRef("id"), deleted_on=None)
                 )
             )
         )
@@ -1700,7 +1702,7 @@ class FlowsEndpoint(ListAPIMixin, BaseEndpoint):
 
     def filter_queryset(self, queryset):
         params = self.request.query_params
-        queryset = queryset.exclude(is_active=False)
+        queryset = queryset.filter(deleted_on=None)
 
         # filter by UUID (optional)
         if uuid := self.get_uuid_param("uuid"):
@@ -2007,16 +2009,16 @@ class GroupsEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, BaseEndpoint):
         if str_to_bool(params.get("manual_only")):
             queryset = queryset.filter(group_type=ContactGroup.TYPE_MANUAL)
 
-        return queryset.filter(is_active=True).exclude(status=ContactGroup.STATUS_INITIALIZING)
+        return queryset.filter(deleted_on=None).exclude(status=ContactGroup.STATUS_INITIALIZING)
 
     def prepare_for_serialization(self, object_list, using: str):
-        group_counts = ContactGroup.get_member_counts(object_list)
+        group_counts = ContactGroup.get_member_counts(object_list, using=using)
         for group in object_list:
             group.count = group_counts[group]
 
     def perform_destroy(self, instance):
         # if there are still dependencies, give up
-        if instance.triggers.filter(is_active=True, is_archived=False).exists():
+        if instance.triggers.filter(deleted_on=None, is_archived=False).exists():
             raise InvalidQueryError("Group is being used by triggers which must be archived first.")
 
         if instance.campaigns.filter(deleted_on=None).exists():
@@ -2165,7 +2167,7 @@ class LabelsEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, BaseEndpoint):
         return queryset.filter(deleted_on=None)
 
     def prepare_for_serialization(self, object_list, using: str):
-        label_counts = LabelCount.get_totals(object_list)
+        label_counts = LabelCount.get_totals(object_list, using=using)
         for label in object_list:
             label.count = label_counts[label]
 
@@ -2255,6 +2257,7 @@ class MessagesEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
          * `read` - outgoing for which channel has confirmed that it has been read by the contact.
          * `errored` - outgoing that has errored but will be retried.
          * `failed` - outgoing that has errored too many times and will no longer be retried.
+     * **segments** - the identifiers the channel's provider gave an outgoing message, each with the status last reported for it (array of objects). A provider may give one identifier to a message it sends in several parts, so this isn't a count of those parts.
      * **visibility** - the visibility of the message (one of `visible`, `archived` or `deleted`)
      * **text** - the text of the message received (string). Note this is the logical view and the message may have been received as multiple physical messages.
      * **attachments** - the attachments on the message (array of objects).
@@ -2289,6 +2292,7 @@ class MessagesEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
                 "direction": "out",
                 "type": "text",
                 "status": "wired",
+                "segments": [{"external_id": "SM1a2b3c", "status": "delivered"}, {"external_id": "SM4d5e6f", "status": "wired"}],
                 "visibility": "visible",
                 "text": "How are you?",
                 "attachments": [{"content_type": "audio/wav" "url": "http://domain.com/recording.wav"}],
@@ -2447,7 +2451,7 @@ class MessagesEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
 
         # filter by contact (optional)
         if contact_uuid := params.get("contact"):
-            contact = Contact.objects.filter(org=org, is_active=True, uuid=contact_uuid).first()
+            contact = is_uuid(contact_uuid) and org.contacts.filter(deleted_on=None, uuid=contact_uuid).first()
             if contact:
                 queryset = queryset.filter(contact=contact)
             else:
@@ -2460,7 +2464,7 @@ class MessagesEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
             Prefetch("channel", queryset=Channel.objects.only("uuid", "name")),
             Prefetch("labels", queryset=Label.objects.only("uuid", "name").order_by("id")),
             Prefetch("flow", queryset=Flow.objects.only("uuid", "name")),
-            Prefetch("segments", queryset=MsgSegment.objects.only("msg_id", "status")),
+            Prefetch("segments", queryset=MsgSegment.objects.only("msg_id", "external_identifier", "status")),
         )
 
         return self.filter_before_after(queryset, "created_on")
@@ -2519,7 +2523,7 @@ class MessageActionsEndpoint(BulkWriteAPIMixin, BaseEndpoint):
 
     A **POST** can be used to perform an action on a set of messages in bulk.
 
-    * **messages** - the message ids (array of up to 100 integers).
+    * **messages** - the UUIDs of the messages (array of up to 100 strings).
     * **action** - the action to perform, a string one of:
 
         * `label` - apply the given label to the messages.
@@ -2537,17 +2541,18 @@ class MessageActionsEndpoint(BulkWriteAPIMixin, BaseEndpoint):
 
         POST /api/v2/message_actions.json
         {
-            "messages": [1234, 2345, 3456],
+            "messages": ["0199bd3a-5e5d-7b5c-9e2a-1c2f4a6b8d01", "0199bd3a-6f1e-7a2b-8c3d-4e5f6a7b8c02"],
             "action": "label",
             "label": "Testing"
         }
 
     You will receive an empty response with status code 204 if successful. In the case that some messages couldn't be
-    updated because they no longer exist, the status code will be 200 and the body will include the failed message ids:
+    updated because they no longer exist, the status code will be 200 and the body will include the failed message
+    UUIDs:
 
     Example response:
 
-        {"failures": [2345, 3456]}
+        {"failures": ["0199bd3a-6f1e-7a2b-8c3d-4e5f6a7b8c02"]}
 
     """
 
@@ -2564,7 +2569,7 @@ class MessageActionsEndpoint(BulkWriteAPIMixin, BaseEndpoint):
             "url": reverse("api.v2.message_actions"),
             "slug": "message-actions",
             "fields": [
-                {"name": "messages", "required": True, "help": "The ids of the messages to update"},
+                {"name": "messages", "required": True, "help": "The UUIDs of the messages to update"},
                 {"name": "action", "required": True, "help": "One of the following strings: " + ", ".join(actions)},
                 {"name": "label", "required": False, "help": "The UUID or name of an existing message label"},
             ],
@@ -2702,7 +2707,7 @@ class ResthookSubscribersEndpoint(ListAPIMixin, WriteAPIMixin, DeleteAPIMixin, B
     lookup_params = {"id": "id"}
 
     def get_queryset(self):
-        return self.model.objects.filter(resthook__org=self.request.org, is_active=True)
+        return self.model.objects.filter(resthook__org=self.request.org, deleted_on=None)
 
     def filter_queryset(self, queryset):
         params = self.request.query_params
@@ -2943,7 +2948,7 @@ class RunsEndpoint(ListAPIMixin, BaseEndpoint):
 
         # filter by flow (optional)
         if flow_uuid := self.get_uuid_param("flow"):
-            if flow := org.flows.filter(uuid=flow_uuid, is_active=True).first():
+            if flow := org.flows.filter(uuid=flow_uuid, deleted_on=None).first():
                 queryset = queryset.filter(flow=flow)
             else:
                 queryset = queryset.none()
@@ -2951,7 +2956,7 @@ class RunsEndpoint(ListAPIMixin, BaseEndpoint):
         # filter by contact (optional, deprecated)
         if contact_uuid := params.get("contact"):
             record_deprecated(org, "runs#filter:contact")
-            if contact := org.contacts.filter(is_active=True, uuid=contact_uuid).first():
+            if contact := is_uuid(contact_uuid) and org.contacts.filter(deleted_on=None, uuid=contact_uuid).first():
                 queryset = queryset.filter(contact=contact)
             else:
                 queryset = queryset.none()
@@ -3131,7 +3136,7 @@ class FlowStartsEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
         return context
 
     def prepare_for_serialization(self, object_list, using: str):
-        FlowStartCount.bulk_annotate(object_list)
+        FlowStartCount.bulk_annotate(object_list, using=using)
 
     @classmethod
     def get_read_explorer(cls):
@@ -3232,7 +3237,7 @@ class TicketsEndpoint(ListAPIMixin, BaseEndpoint):
         # filter by contact (optional)
         contact_uuid = params.get("contact")
         if contact_uuid:
-            contact = org.contacts.filter(is_active=True, uuid=contact_uuid).first()
+            contact = is_uuid(contact_uuid) and org.contacts.filter(deleted_on=None, uuid=contact_uuid).first()
             if contact:
                 queryset = queryset.filter(contact=contact)
             else:
@@ -3374,8 +3379,8 @@ class TopicsEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
         return super().get_queryset().filter(deleted_on=None)
 
     def prepare_for_serialization(self, object_list, using: str):
-        open_counts = Ticket.get_topic_counts(self.request.org, object_list, Ticket.STATUS_OPEN)
-        closed_counts = Ticket.get_topic_counts(self.request.org, object_list, Ticket.STATUS_CLOSED)
+        open_counts = Ticket.get_topic_counts(self.request.org, object_list, Ticket.STATUS_OPEN, using=using)
+        closed_counts = Ticket.get_topic_counts(self.request.org, object_list, Ticket.STATUS_CLOSED, using=using)
         for topic in object_list:
             topic.open_count = open_counts[topic]
             topic.closed_count = closed_counts[topic]

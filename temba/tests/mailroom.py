@@ -872,7 +872,6 @@ def create_contact_locally(
         last_seen_on=last_seen_on,
         **kwargs,
     )
-    contact.refresh_from_db(fields=("uuid2",))  # set by a trigger
     update_urns_locally(contact, urns)
     update_fields_locally(user, contact, fields)
     update_groups_locally(contact, group_uuids, add=True)
@@ -1220,7 +1219,7 @@ def resolve_destination(org, contact, channel=None) -> tuple:
         if urn.channel:
             return urn.channel, urn
 
-        channel = org.channels.filter(is_active=True, schemes__contains=[urn.scheme]).first()
+        channel = org.channels.filter(deleted_on=None, schemes__contains=[urn.scheme]).first()
         if channel:
             return channel, urn
 

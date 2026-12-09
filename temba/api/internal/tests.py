@@ -284,7 +284,7 @@ class EndpointsTest(APITestMixin, TembaTest):
                 {
                     "uuid": str(msg2.uuid),
                     "type": "text",
-                    "contact": {"uuid": str(contact2.uuid), "name": "Bob"},
+                    "contact": {"uuid": str(contact2.uuid), "name": "Bob", "display": "Bob"},
                     "text": "Look at this",
                     "attachments": [{"content_type": "image/jpeg", "url": "https://example.com/a.jpg"}],
                     "labels": [{"uuid": str(label.uuid), "name": "Spam"}],
@@ -295,7 +295,7 @@ class EndpointsTest(APITestMixin, TembaTest):
                 {
                     "uuid": str(msg1.uuid),
                     "type": "text",
-                    "contact": {"uuid": str(contact1.uuid), "name": "Ann"},
+                    "contact": {"uuid": str(contact1.uuid), "name": "Ann", "display": "Ann"},
                     "text": "Hello there",
                     "attachments": [],
                     "labels": [],
@@ -319,14 +319,15 @@ class EndpointsTest(APITestMixin, TembaTest):
         # insert time because a DB trigger forbids changing it after the fact.
         old_msg = self.create_incoming_msg(contact1, "Older", created_on=timezone.now() - timedelta(days=30))
 
-        # anonymous org with an unnamed contact: as_json returns the masked ref (not the urn) for the contact name
+        # anonymous org with an unnamed contact: as_json displays the masked ref (not the urn) for the contact
         anon_contact = self.create_contact("", phone="+1234567099")
         anon_msg = self.create_incoming_msg(anon_contact, "Anonymous")
         with self.anonymous(self.org):
             response = self.assertGet(endpoint_url + f"?search={anon_msg.text}", [self.admin], results=[anon_msg])
-            masked_name = response.json()["results"][0]["contact"]["name"]
-            self.assertNotIn("1234567099", masked_name)
-            self.assertEqual(anon_contact.ref, masked_name)
+            contact = response.json()["results"][0]["contact"]
+            self.assertFalse(contact["name"])
+            self.assertNotIn("1234567099", contact["display"])
+            self.assertEqual(anon_contact.ref, contact["display"])
 
         # can select a different folder
         self.assertGet(endpoint_url + "?folder=archived", [self.admin], results=[archived])
@@ -783,6 +784,18 @@ class EndpointsTest(APITestMixin, TembaTest):
         self.create_channel_tally(recovering, "text:out", today, 100)
         self.create_channel_tally(recovering, "text:failed", today, 1)
 
+        # and one that's stopped receiving, after doing so every day
+        quiet = self.create_channel("NX", "Quiet", "+12065551515", country="US")
+        for days_ago in range(5, 19):
+            self.create_channel_tally(quiet, "text:in", today - timedelta(days=days_ago), 3)
+
+        # and one that stopped so long ago that it's judged by older counts than the rest need
+        silent = self.create_channel("NX", "Silent", "+12065551616", country="US")
+        silent.created_on = timezone.now() - timedelta(days=120)
+        silent.save(update_fields=("created_on",))
+        for days_ago in range(60, 74):
+            self.create_channel_tally(silent, "text:in", today - timedelta(days=days_ago), 3)
+
         # and a phone that's stopped syncing, which needs no read beyond the channel itself
         phone = self.create_channel("A", "Phone", "+250788123123")
         phone.created_on = timezone.now() - timedelta(days=1)
@@ -790,17 +803,21 @@ class EndpointsTest(APITestMixin, TembaTest):
         self.set_android_sync(phone, synced_on=timezone.now() - timedelta(hours=2))
 
         # prefetched health is the same as each channel's own, and takes the same few reads however many channels
-        channels = list(Channel.objects.filter(org=self.org, is_active=True))
-        with self.assertNumQueries(5):
+        channels = list(Channel.objects.filter(org=self.org, deleted_on=None))
+        # two of which are only made when a channel looks to have gone quiet, or long enough ago to have stopped
+        with self.assertNumQueries(8):
             Channel.prefetch_health(channels)
         with self.assertNumQueries(0):
             prefetched = [c.health for c in channels]
 
         self.assertEqual([Channel.objects.get(id=c.id).health for c in channels], prefetched)
         self.assertEqual(
-            {"Ready", "Unhealthy", "Recovering", "Disabled", "Not syncing"}, {str(h.value) for h in prefetched}
+            {"Ready", "Unhealthy", "Recovering", "Quiet", "Not receiving", "Disabled", "Not syncing"},
+            {str(h.value) for h in prefetched},
         )
-        Channel.objects.filter(id__in=(recovering.id, phone.id)).update(is_active=False)  # only needed here
+        Channel.objects.filter(id__in=(recovering.id, quiet.id, silent.id, phone.id)).update(
+            deleted_on=timezone.now()
+        )  # only needed here
 
         # an empty page has nothing to prefetch
         with self.assertNumQueries(0):

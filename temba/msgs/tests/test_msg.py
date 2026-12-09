@@ -3,7 +3,7 @@ from unittest.mock import call, patch
 from django.utils import timezone
 
 from temba.flows.models import Flow
-from temba.msgs.models import Msg, MsgFolder
+from temba.msgs.models import Msg, MsgFolder, MsgSegment
 from temba.tests import CRUDLTestMixin, TembaTest, mock_mailroom
 from temba.tests.mailroom import derive_msg_folder
 from temba.utils.uuid import uuid7
@@ -55,6 +55,17 @@ class MsgTest(TembaTest, CRUDLTestMixin):
         with self.assertRaises(AssertionError):
             derive_msg_folder(Msg(direction=Msg.DIRECTION_OUT, status=Msg.STATUS_PENDING))
 
+    def test_as_json(self):
+        msg1 = self.create_incoming_msg(self.joe, "Hi")
+        self.assertEqual(
+            {"uuid": str(self.joe.uuid), "name": "Joe Blow", "display": "Joe Blow"}, msg1.as_json()["contact"]
+        )
+
+        # a contact without a name is shown by its URN
+        frank = self.create_contact(urns=["tel:+250788000001"])
+        msg2 = self.create_incoming_msg(frank, "Hi")
+        self.assertEqual({"uuid": str(frank.uuid), "name": None, "display": "0788 000 001"}, msg2.as_json()["contact"])
+
     def test_as_archive_json(self):
         flow = self.create_flow("Color Flow")
         msg1 = self.create_incoming_msg(self.joe, "i'm having a problem", flow=flow)
@@ -69,6 +80,7 @@ class MsgTest(TembaTest, CRUDLTestMixin):
                 "direction": "in",
                 "type": "text",
                 "status": "handled",
+                "segments": [],
                 "visibility": "visible",
                 "text": "i'm having a problem",
                 "attachments": [],
@@ -94,6 +106,7 @@ class MsgTest(TembaTest, CRUDLTestMixin):
                 "direction": "in",
                 "type": "text",
                 "status": "handled",
+                "segments": [],
                 "visibility": "visible",
                 "text": "i'm having a problem",
                 "attachments": [],
@@ -119,6 +132,7 @@ class MsgTest(TembaTest, CRUDLTestMixin):
                 "direction": "in",
                 "type": "text",
                 "status": "handled",
+                "segments": [],
                 "visibility": "visible",
                 "text": "Media message",
                 "attachments": [{"url": "http://rapidpro.io/audio/sound.mp3", "content_type": "audio"}],
@@ -127,6 +141,17 @@ class MsgTest(TembaTest, CRUDLTestMixin):
                 "sent_on": None,
             },
             msg2.as_archive_json(),
+        )
+
+        msg3 = self.create_outgoing_msg(self.joe, "Long message", status="W")
+        MsgSegment.objects.create(channel=self.channel, external_identifier="3b", msg=msg3, status="S")
+        MsgSegment.objects.create(channel=self.channel, external_identifier="3a", msg=msg3, status="D")
+
+        msg3_json = msg3.as_archive_json()
+        self.assertEqual("sent", msg3_json["status"])
+        self.assertEqual(
+            [{"external_id": "3a", "status": "delivered"}, {"external_id": "3b", "status": "sent"}],
+            msg3_json["segments"],
         )
 
     @patch("django.core.files.storage.default_storage.delete")

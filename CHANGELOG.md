@@ -1,3 +1,78 @@
+## v26.3.266 (2026-12-08)
+ * Let workspace admins require two-factor authentication
+ * Restrict broadcast edits to scheduled broadcasts
+ * Guard scheduled broadcast deletion against missing schedules
+
+## v26.3.265 (2026-12-08)
+ * Link voice messages in the history to the channel logs of their call
+ * Set the API throttle class with DRF's DEFAULT_THROTTLE_CLASSES
+
+## v26.3.264 (2026-12-08)
+ * Link call events in the history to the call's channel logs instead of voice messages
+ * Drop is_active from triggers, campaign events and resthook subscribers and re-add scheduled trigger constraint on deleted_on
+
+## v26.3.263 (2026-12-08)
+ * Switch readers to deleted_on and remove is_active from the model for triggers, campaign events and resthook subscribers
+
+## v26.3.262 (2026-12-07)
+ * Pause the schedules of suspended workspaces
+ * Add deleted_on to triggers, campaign events and resthook subscribers and write it on soft delete
+
+## v26.3.261 (2026-12-07)
+ * Don't auto-create globals for invalid keys when updating flow dependencies
+ * Let Code Review run on PRs opened by the Roost agents
+ * Handle non-JSON error responses from DTOne
+
+## v26.3.260 (2026-12-04)
+ * Drop is_active from channels, groups and flows
+ * Add cell tower icon for SMPP channel type
+
+## v26.3.259 (2026-12-04)
+ * Read deleted_on for channels, groups and flows and remove is_active from the models
+
+## v26.3.258 (2026-12-03)
+ * Add quiet state to channel health, including weekday-only channels, with translated strings
+ * Add deleted_on to channels, groups and flows and write it on soft delete
+ * Soft delete child workspaces in a consistent order
+ * Update locale files
+
+## v26.3.257 (2026-12-03)
+ * Fetch avatars through a proxy for untrusted URLs
+ * Don't fail social logins when the account's avatar can't be fetched
+ * Read earlier-day tallies and list counts from the readonly database
+ * Add segments to messages in API v2 and archive JSON
+ * Fix hard deleting a channel whose translations are template bases
+
+## v26.3.256 (2026-12-03)
+ * Swap native uuid column in as Contact.uuid
+ * Add inbox_only option to mailroom client msg_handle
+
+## v26.3.255 (2026-12-03)
+ * Take Contact.uuid2 out of the model state
+ * Keep test that uuid2-only writes aren't overwritten by the sync trigger
+ * Ignore coverage's parallel data files
+
+## v26.3.254 (2026-12-02)
+ * Add unique and not-null constraints for Contact.uuid2
+ * Update comment on msg external identifier constraint
+
+## v26.3.253 (2026-12-02)
+ * Open contacts in a sheet from the contacts and messages lists
+ * Redirect channel log pages to the logs sheet on the channel's page
+ * Drop the unused default for a log view's sheet item
+ * Delete the request_logs app and drop its table
+ * Drop contacts_contact.is_active
+
+## v26.3.252 (2026-12-02)
+ * Read webhook call logs from DynamoDB and move them into the flows app
+ * Only route well-formed UUIDs to the webhook call view
+ * Read deleted_on for contacts and take is_active out of the model
+
+## v26.3.251 (2026-12-02)
+ * Only accept JSON request bodies in the API
+ * Accept message UUIDs in the message_actions API endpoint
+ * Add deleted_on versions of the contact partial indexes
+
 ## v26.3.250 (2026-12-01)
  * Backfill Contact.uuid2 and deleted_on in one pass
 

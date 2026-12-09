@@ -2,7 +2,7 @@ import logging
 from collections import defaultdict
 from datetime import timedelta
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from uuid import UUID
 
 import phonenumbers
@@ -125,7 +125,7 @@ def get_channel_type_popularity() -> dict[str, int]:
     """
 
     def count():
-        counts = Channel.objects.filter(is_active=True).values_list("channel_type").annotate(count=Count("id"))
+        counts = Channel.objects.filter(deleted_on=None).values_list("channel_type").annotate(count=Count("id"))
         return {code: num for code, num in counts}
 
     return cache.get_or_set(CHANNEL_TYPE_POPULARITY_CACHE_KEY, count, timeout=CHANNEL_TYPE_POPULARITY_CACHE_TTL)
@@ -182,7 +182,9 @@ class ClaimModalMixin:
 
             if last_id is not None:
                 channel = (
-                    org.channels.filter(id__gt=last_id, created_by=request.user, is_active=True).order_by("-id").first()
+                    org.channels.filter(id__gt=last_id, created_by=request.user, deleted_on=None)
+                    .order_by("-id")
+                    .first()
                 )
                 if channel:
                     success["X-Temba-Channel"] = str(channel.uuid)
@@ -216,7 +218,7 @@ class ClaimViewMixin(ClaimModalMixin, ChannelTypeMixin, OrgPermsMixin, Component
 
                 # don't add the same channel address twice
                 existing = Channel.objects.filter(
-                    is_active=True,
+                    deleted_on=None,
                     address=self.cleaned_data["address"],
                     schemes__overlap=list(self.channel_type.schemes),
                 ).first()
@@ -668,7 +670,7 @@ class ChannelCRUDL(SmartCRUDL):
             context["deleted_twilio"] = self.request.session.pop(self.DELETED_TWILIO_KEY, False)
 
             if self.can_claim:
-                has_channels = org.channels.filter(is_active=True).exists()
+                has_channels = org.channels.filter(deleted_on=None).exists()
                 context["claimable_types"] = get_claimable_types(org, self.request.user)
                 context["open_picker"] = (
                     not has_channels and not context["deleted_twilio"]
@@ -945,12 +947,12 @@ class ChannelCRUDL(SmartCRUDL):
                 ) % {"count": tps, "duration": self.get_rough_duration(self.SPEED_EXAMPLE_CONTACTS / tps)}
 
             # anything worse than waiting takes its place, but whether it's received anything yet is still worth saying
-            if health.cause not in (None, ChannelHealth.CAUSE_DISABLED, ChannelHealth.CAUSE_WAITING) and (
-                channel.is_waiting()
-            ):
+            settled = (None, ChannelHealth.CAUSE_DISABLED, ChannelHealth.CAUSE_WAITING)
+            if health.cause not in settled and channel.is_waiting():
                 note = f"{note} {Channel.WAITING_NOTE}"
 
-            sheet = {ChannelHealth.CAUSE_SYNC: "syncs"}.get(health.cause)
+            # what it's received, and when that stopped, is in its activity
+            sheet = {ChannelHealth.CAUSE_SYNC: "syncs", ChannelHealth.CAUSE_QUIET: "activity"}.get(health.cause)
             if health.cause in (ChannelHealth.CAUSE_PAUSED, ChannelHealth.CAUSE_FAILING) and "logs" in sheets:
                 sheet = "logs"
 
@@ -1086,7 +1088,7 @@ class ChannelCRUDL(SmartCRUDL):
         form_class = DomainForm
 
         def get_queryset(self):
-            return self.request.org.channels.filter(is_active=True, channel_type="FB")
+            return self.request.org.channels.filter(deleted_on=None, channel_type="FB")
 
         def execute_action(self):
             # curl -X POST -H "Content-Type: application/json" -d '{
@@ -1265,49 +1267,63 @@ class ChannelCRUDL(SmartCRUDL):
             )
             return context
 
-    class LogsList(ChannelMenuMixin, SpaMixin, BaseReadView):
+    class LogsSheetMixin(SpaMixin):
         """
-        A channel's logs - the page is a shell for the log list component, which fetches and pages them itself
+        For the views of a channel's logs, which show in a sheet over its dashboard. Requested as a page of their own,
+        e.g. from an old link, they redirect to the dashboard with the sheet open on what was asked for.
         """
 
         permission = "channels.channel_logs"
+
+        def get_object(self, *args, **kwargs):
+            channel = super().get_object(*args, **kwargs)
+            if not channel.type.has_logs:
+                raise Http404()
+            return channel
+
+        def get(self, request, *args, **kwargs):
+            if not self.is_sheet():
+                channel = self.get_object()
+                params = {"sheet": "logs"}
+                if item := self.get_sheet_item():  # the log to open it on, if not the list of them all
+                    params["item"] = item
+                read_url = reverse("channels.channel_read", args=[channel.uuid])
+                return HttpResponseRedirect(f"{read_url}?{urlencode(params)}")
+
+            return super().get(request, *args, **kwargs)
+
+    class LogsList(LogsSheetMixin, BaseReadView):
+        """
+        A channel's logs - a shell for the log list component, which fetches and pages them itself
+        """
 
         @classmethod
         def derive_url_pattern(cls, path, action):
             return r"^%s/logs/(?P<uuid>[0-9a-f-]{36})/$" % path
 
-        def get_object(self, *args, **kwargs):
-            channel = super().get_object(*args, **kwargs)
-            if not channel.type.has_logs:
-                raise Http404()
-            return channel
-
-        def derive_title(self):
-            return _("%(channel)s Logs") % {"channel": self.object.name}
+        def get_sheet_item(self) -> str | None:
+            # a log to show beside the list, which has to be one of this channel's
+            selected = self.request.GET.get("selected", "")
+            return selected if selected.startswith(self.request.path) else None
 
         def get_context_data(self, **kwargs):
             context = super().get_context_data(**kwargs)
             context["list_url"] = f"{reverse('api.internal.channel_logs')}.json?channel={self.object.uuid}"
 
-            # a log to show beside the list, which has to be one of this channel's
-            selected = self.request.GET.get("selected", "")
-            if selected.startswith(self.request.path):
+            if selected := self.get_sheet_item():
                 context["selected"] = selected
             return context
 
-    class LogsRead(ChannelMenuMixin, SpaMixin, BaseReadView):
-        permission = "channels.channel_logs"
-        title = _("Channel Log")
-
+    class LogsRead(LogsSheetMixin, BaseReadView):
         @classmethod
         def derive_url_pattern(cls, path, action):
             return r"^%s/logs/(?P<uuid>[0-9a-f-]{36})/(?P<reftype>log|msg|call)/(?P<refid>[0-9a-f-]{36})/$" % path
 
-        def get_object(self, *args, **kwargs):
-            channel = super().get_object(*args, **kwargs)
-            if not channel.type.has_logs:
-                raise Http404()
-            return channel
+        def get_sheet_item(self) -> str | None:
+            self.owner  # a message or call that can't be found is a 404 rather than a redirect to one
+
+            # keeping whether staff asked to see an anonymous workspace's logs as they are
+            return self.request.path + ("?break=1" if self.request.GET.get("break") else "")
 
         @cached_property
         def owner(self) -> Msg | Call | None:

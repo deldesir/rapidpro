@@ -1,6 +1,7 @@
 import iso8601
 
 from django.urls import reverse
+from django.utils import timezone
 
 from temba.api.v2.serializers import format_datetime
 from temba.contacts.models import Contact
@@ -213,7 +214,7 @@ class RunsEndpointTest(APITest):
                     "uuid": str(frank_run2.uuid),
                     "flow": {"uuid": str(flow1.uuid), "name": "Colors"},
                     "contact": {
-                        "uuid": frank.uuid,
+                        "uuid": str(frank.uuid),
                         "name": frank.name,
                         "ref": frank.ref,
                         "urn": "tel:********",
@@ -254,14 +255,14 @@ class RunsEndpointTest(APITest):
         )
 
         # doesn't work if flow is inactive
-        flow1.is_active = False
-        flow1.save(update_fields=("is_active",))
+        flow1.deleted_on = timezone.now()
+        flow1.save(update_fields=("deleted_on",))
 
         self.assertGet(endpoint_url + f"?flow={flow1.uuid}", [self.admin], results=[])
 
         # restore to active
-        flow1.is_active = True
-        flow1.save(update_fields=("is_active",))
+        flow1.deleted_on = None
+        flow1.save(update_fields=("deleted_on",))
 
         # filter by invalid flow
         self.assertGet(

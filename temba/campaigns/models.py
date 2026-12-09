@@ -18,7 +18,6 @@ from temba.utils import json, languages, on_transaction_commit
 from temba.utils.models import (
     CreatedByMixin,
     DeletedOnMixin,
-    LegacyIsActiveMixin,
     ModifiedByMixin,
     OrgAsset,
     UUIDMixin,
@@ -147,7 +146,7 @@ class Campaign(DeletedOnMixin, OrgAsset):
                     )
                 else:
                     flow = Flow.objects.filter(
-                        org=org, is_active=True, is_system=False, uuid=event_spec["flow"]["uuid"]
+                        org=org, deleted_on=None, is_system=False, uuid=event_spec["flow"]["uuid"]
                     ).first()
                     if flow:
                         CampaignEvent.create_flow_event(
@@ -178,7 +177,7 @@ class Campaign(DeletedOnMixin, OrgAsset):
         for campaign in campaigns:
             # for any flow events, ensure flows are restored as well
             events = (
-                campaign.events.filter(is_active=True, event_type=CampaignEvent.TYPE_FLOW)
+                campaign.events.filter(deleted_on=None, event_type=CampaignEvent.TYPE_FLOW)
                 .exclude(flow=None)
                 .select_related("flow")
             )
@@ -188,7 +187,7 @@ class Campaign(DeletedOnMixin, OrgAsset):
             campaign.schedule_async()
 
     def get_events(self):
-        return self.events.filter(is_active=True).select_related("flow", "relative_to")
+        return self.events.filter(deleted_on=None).select_related("flow", "relative_to")
 
     def get_sorted_events(self):
         """
@@ -222,7 +221,7 @@ class Campaign(DeletedOnMixin, OrgAsset):
 
         event_counts = (
             CampaignEvent.objects.using(using)
-            .filter(campaign__in=campaigns, is_active=True)
+            .filter(campaign__in=campaigns, deleted_on=None)
             .values("campaign_id")
             .annotate(total=Count("id"))
         )
@@ -275,7 +274,7 @@ class Campaign(DeletedOnMixin, OrgAsset):
         """
         events = []
 
-        for event in self.events.filter(is_active=True).order_by("flow__uuid"):
+        for event in self.events.filter(deleted_on=None).order_by("flow__uuid"):
             event_definition = {
                 "uuid": str(event.uuid),
                 "offset": event.offset,
@@ -327,7 +326,7 @@ class Campaign(DeletedOnMixin, OrgAsset):
         verbose_name_plural = _("Campaigns")
 
 
-class CampaignEvent(UUIDMixin, CreatedByMixin, ModifiedByMixin, LegacyIsActiveMixin):
+class CampaignEvent(UUIDMixin, CreatedByMixin, ModifiedByMixin, DeletedOnMixin):
     """
     An event within a campaign that can send a message to a contact or start them in a flow
     """
@@ -588,7 +587,7 @@ class CampaignEvent(UUIDMixin, CreatedByMixin, ModifiedByMixin, LegacyIsActiveMi
             raw.append((int(contact_id), datetime.fromtimestamp(score, tzone.utc), "skipped" in flags))
 
         # lookup all the referenced contacts
-        contacts_by_id = {c.id: c for c in self.campaign.org.contacts.filter(id__in=contact_ids, is_active=True)}
+        contacts_by_id = {c.id: c for c in self.campaign.org.contacts.filter(id__in=contact_ids, deleted_on=None)}
 
         # if contact still exists, include in results
         recent = []
@@ -612,10 +611,9 @@ class CampaignEvent(UUIDMixin, CreatedByMixin, ModifiedByMixin, LegacyIsActiveMi
         Soft deletes this event and deletes its fire counts
         """
 
-        self.is_active = False
+        self.deleted_on = timezone.now()
         self.modified_by = user
-        self.modified_on = timezone.now()
-        self.save(update_fields=("is_active", "modified_by", "modified_on"))
+        self.save(update_fields=("deleted_on", "modified_by", "modified_on"))
 
         self.delete_fire_counts()
 

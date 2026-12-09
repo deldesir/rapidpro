@@ -396,6 +396,20 @@ msgstr ""
 msgid "Degraded"
 msgstr ""
 
+#, python-format
+msgid "Nothing has been received since %(date)s."
+msgstr ""
+
+msgid "Not receiving"
+msgstr ""
+
+#, python-format
+msgid "Nothing has been received since %(date)s, after messages on most days before that."
+msgstr ""
+
+msgid "Quiet"
+msgstr ""
+
 msgid "Waiting"
 msgstr ""
 
@@ -1915,9 +1929,6 @@ msgstr ""
 msgid "Delete Channel"
 msgstr ""
 
-msgid "Channel Log"
-msgstr ""
-
 msgid "In use by another contact."
 msgstr ""
 
@@ -2480,6 +2491,9 @@ msgid "Interrupted"
 msgstr ""
 
 msgid "Progress"
+msgstr ""
+
+msgid "Webhook Call"
 msgstr ""
 
 msgid "Editor"
@@ -3333,6 +3347,21 @@ msgstr ""
 msgid "This event name has already been used."
 msgstr ""
 
+msgid "Require two-factor authentication"
+msgstr ""
+
+msgid "Stops users accessing this workspace until they enable it on their account."
+msgstr ""
+
+#, python-format
+msgid "%(count)d user hasn't enabled it yet."
+msgid_plural "%(count)d users haven't enabled it yet."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Enable two-factor authentication on your own account before requiring it."
+msgstr ""
+
 msgid "State and district names will be searched against this country."
 msgstr ""
 
@@ -3394,15 +3423,6 @@ msgid "Invalid confirmation code"
 msgstr ""
 
 msgid "Getting Started"
-msgstr ""
-
-msgid "Failed Webhooks"
-msgstr ""
-
-msgid "All logs"
-msgstr ""
-
-msgid "Errors"
 msgstr ""
 
 msgid "Yearly"
@@ -3817,12 +3837,6 @@ msgstr ""
 msgid "Cannot be a local or private host."
 msgstr ""
 
-msgid "Unique Identifier"
-msgstr ""
-
-msgid "The unique identifier for this object"
-msgstr ""
-
 msgid "and"
 msgstr ""
 
@@ -4058,6 +4072,13 @@ msgid "Logs"
 msgstr ""
 
 msgid "You are not a member of any workspaces and need an invitation to continue."
+msgstr ""
+
+#, python-format
+msgid "%(org)s requires two-factor authentication. Enable it on your account to continue."
+msgstr ""
+
+msgid "Switch Workspace"
 msgstr ""
 
 msgid "Profile"
@@ -5039,8 +5060,14 @@ msgid_plural "Ignored %(count)s records because of errors"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Errors"
+msgstr ""
+
 #, python-format
 msgid "Row %(row)s: %(message)s"
+msgstr ""
+
+msgid "Open Contact"
 msgstr ""
 
 msgid "Message History"
@@ -5096,6 +5123,12 @@ msgid "Time of Day"
 msgstr ""
 
 msgid "Runs"
+msgstr ""
+
+msgid "Elapsed"
+msgstr ""
+
+msgid "No webhook calls yet"
 msgstr ""
 
 #, python-format
@@ -5742,6 +5775,9 @@ msgstr ""
 msgid "which is in the <b>%(timezone)s</b> timezone."
 msgstr ""
 
+msgid "Users need two-factor authentication to access it."
+msgstr ""
+
 msgid "Select all of the items below that you would like to include in your export. We've grouped them together based on which flows and campaigns work with each other. Any related triggers will automatically be included in the export."
 msgstr ""
 
@@ -5850,9 +5886,6 @@ msgstr ""
 
 #, python-format
 msgid "The page you are requesting belongs to one of your other workspaces, <b>%(org)s</b>. To see it, you will need to switch to that workspace."
-msgstr ""
-
-msgid "Switch Workspace"
 msgstr ""
 
 msgid "If you have an export file with flows and or campaigns, select it below to import it into your workspace."
@@ -6015,15 +6048,6 @@ msgid "Learn - %(video_name)s"
 msgstr ""
 
 msgid "More Videos"
-msgstr ""
-
-msgid "Channel Event"
-msgstr ""
-
-msgid "Elapsed"
-msgstr ""
-
-msgid "No webhook calls yet"
 msgstr ""
 
 msgid "Select when you would like the message to be sent"

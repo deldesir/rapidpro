@@ -3,7 +3,7 @@ import itertools
 import logging
 from array import array
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone as tzone
 from uuid import UUID
 
@@ -30,13 +30,13 @@ from temba.orgs.realtime import PublishedAssetMixin
 from temba.templates.models import Template
 from temba.tickets.models import Topic
 from temba.users.models import User
+from temba.utils import dynamo
 from temba.utils.export.models import MultiSheetExporter
 from temba.utils.models import (
     CreatedByMixin,
     DeletedOnMixin,
     JSONAsTextField,
     LegacyIDMixin,
-    LegacyIsActiveMixin,
     ModifiedByMixin,
     OrgAsset,
     delete_in_batches,
@@ -69,7 +69,7 @@ FLOW_LOCK_TTL = 60  # 1 minute
 FLOW_LOCK_KEY = "org:%d:lock:flow:%d:definition"
 
 
-class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, DependencyMixin):
+class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, DependencyMixin):
     asset_type = "flow"
 
     RESERVED_NAMES = {"ticket"}
@@ -261,11 +261,11 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
 
             # check if we can find that flow by UUID first
             if same_site:
-                flow = org.flows.filter(is_active=True, uuid=flow_uuid).first()
+                flow = org.flows.filter(deleted_on=None, uuid=flow_uuid).first()
 
             # if it's not of our world, let's try by name and type
             if not flow:
-                flow = org.flows.filter(is_active=True, name__iexact=flow_name, flow_type=flow_type).first()
+                flow = org.flows.filter(deleted_on=None, name__iexact=flow_name, flow_type=flow_type).first()
 
             if flow:
                 flow.name = Flow.get_unique_name(org, flow_name, ignore=flow)
@@ -348,7 +348,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
 
         # single query to get IDs of all flows used by active campaigns
         campaign_flow_ids = set(
-            CampaignEvent.objects.filter(is_active=True, flow__in=flows, campaign__is_archived=False).values_list(
+            CampaignEvent.objects.filter(deleted_on=None, flow__in=flows, campaign__is_archived=False).values_list(
                 "flow_id", flat=True
             )
         )
@@ -512,8 +512,8 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
         # for dependencies we can't create, look for them by UUID (this is a clone in same workspace)
         # or name (this is an import from other workspace)
         dep_types = {
-            "channel": self.org.channels.filter(is_active=True),
-            "flow": self.org.flows.filter(is_active=True),
+            "channel": self.org.channels.filter(deleted_on=None),
+            "flow": self.org.flows.filter(deleted_on=None),
             "llm": self.org.llms.filter(deleted_on=None),
             "template": self.org.templates.all(),
         }
@@ -549,7 +549,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
         self.save(update_fields=("is_archived", "modified_by", "modified_on"))
 
         # archive our triggers as well
-        for trigger in self.triggers.filter(is_active=True):
+        for trigger in self.triggers.filter(deleted_on=None):
             trigger.archive(user)
 
         if interrupt_sessions:
@@ -671,7 +671,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
             raw.append((int(contact_id), operand, datetime.fromtimestamp(score, tzone.utc)))
 
         # lookup all the referenced contacts
-        contacts_by_id = {c.id: c for c in self.org.contacts.filter(id__in=contact_ids, is_active=True)}
+        contacts_by_id = {c.id: c for c in self.org.contacts.filter(id__in=contact_ids, deleted_on=None)}
 
         # if contact still exists, include in results
         recent = []
@@ -919,15 +919,16 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
         if identifiers["global"]:
             org_globals = set(self.org.globals.filter(deleted_on=None).values_list("key", flat=True))
 
-            globals_to_create = set(identifiers["global"]).difference(org_globals)
+            # keys that couldn't be a valid global (e.g. too long) are left as unresolved dependencies
+            globals_to_create = {g for g in identifiers["global"] if Global.is_valid_key(g)}.difference(org_globals)
             for g in globals_to_create:
                 Global.get_or_create(self.org, self.modified_by, g, name="", value="")
 
         # find all the dependencies in the database
         dep_objs = {
-            "channel": self.org.channels.filter(is_active=True, uuid__in=identifiers["channel"]),
+            "channel": self.org.channels.filter(deleted_on=None, uuid__in=identifiers["channel"]),
             "field": self.org.fields.filter(deleted_on=None, is_proxy=False, key__in=identifiers["field"]),
-            "flow": self.org.flows.filter(is_active=True, uuid__in=identifiers["flow"]),
+            "flow": self.org.flows.filter(deleted_on=None, uuid__in=identifiers["flow"]),
             "global": self.org.globals.filter(deleted_on=None, key__in=identifiers["global"]),
             "group": ContactGroup.get_groups(self.org).filter(uuid__in=identifiers["group"]),
             "label": Label.get_for_org(self.org).filter(uuid__in=identifiers["label"]),
@@ -945,8 +946,8 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
 
     def get_dependents(self):
         dependents = super().get_dependents()
-        dependents["campaign_event"] = self.campaign_events.filter(is_active=True)
-        dependents["trigger"] = self.triggers.filter(is_active=True)
+        dependents["campaign_event"] = self.campaign_events.filter(deleted_on=None)
+        dependents["trigger"] = self.triggers.filter(deleted_on=None)
         return dependents
 
     def get_engagement_timeline(self) -> dict:
@@ -1010,16 +1011,16 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
         super().soft_delete(user)
 
         self.name = self._deleted_name()
-        self.is_active = False
+        self.deleted_on = timezone.now()
         self.modified_by = user
-        self.save(update_fields=("name", "is_active", "modified_by", "modified_on"))
+        self.save(update_fields=("name", "deleted_on", "modified_by", "modified_on"))
 
         # soft delete any campaign events that depend on this flow
-        for event in CampaignEvent.objects.filter(flow=self, is_active=True):
+        for event in CampaignEvent.objects.filter(flow=self, deleted_on=None):
             event.soft_delete(user)
 
         # soft delete any triggers that depend on this flow
-        for trigger in self.triggers.filter(is_active=True):
+        for trigger in self.triggers.filter(deleted_on=None):
             trigger.soft_delete(user)
 
         self.channel_dependencies.clear()
@@ -1043,7 +1044,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, LegacyIsActiveMixin, De
         Does actual deletion of this flow during org deletion.
         """
 
-        assert not self.is_active, "can't delete flow which hasn't been soft deleted"
+        assert self.deleted_on, "can't delete flow which hasn't been soft deleted"
 
         delete_in_batches(self.revisions.all())
 
@@ -1494,7 +1495,7 @@ class ResultsExport(ExportType):
     def get_flows(self, export):
         flow_ids = export.config.get("flow_ids")
 
-        return export.org.flows.filter(id__in=flow_ids, is_active=True)
+        return export.org.flows.filter(id__in=flow_ids, deleted_on=None)
 
     def get_runs_columns(self, export, extra_urn_columns, result_fields):
         columns = export.get_contact_headers()
@@ -1843,9 +1844,10 @@ class FlowStartCount(BaseSquashableCount):
         return start.counts.all().sum()
 
     @classmethod
-    def bulk_annotate(cls, starts):
+    def bulk_annotate(cls, starts, *, using: str = "default"):
         counts = (
-            cls.objects.filter(start_id__in=[s.id for s in starts])
+            cls.objects.using(using)
+            .filter(start_id__in=[s.id for s in starts])
             .values("start_id")
             .order_by("start_id")
             .annotate(count=Sum("count"))
@@ -1883,7 +1885,7 @@ class FlowLabel(DeletedOnMixin, OrgAsset):
         return self.get_flows().count()
 
     def get_flows(self):
-        return self.flows.filter(is_active=True, is_archived=False)
+        return self.flows.filter(deleted_on=None, is_archived=False)
 
     def as_json(self, context=None) -> dict:
         """
@@ -1914,3 +1916,98 @@ class FlowLabel(DeletedOnMixin, OrgAsset):
 
     class Meta:
         constraints = [models.UniqueConstraint("org", Lower("name"), name="unique_flowlabel_names")]
+
+
+@dataclass
+class WebhookLog:
+    """
+    A log of a webhook call made by a flow, written by mailroom to DynamoDB
+    """
+
+    uuid: UUID
+    org: Org
+    flow_uuid: UUID
+    url: str
+    status_code: int
+    is_error: bool
+    elapsed_ms: int
+    created_on: datetime
+    data_gz: bytes = field(repr=False)
+    flow: Flow | None = None
+
+    @classmethod
+    def get_by_uuid(cls, org, uuid: UUID):
+        """
+        Gets the given log of the given workspace, with its flow loaded, or None if there's no such log
+        """
+        items = dynamo.batch_get(dynamo.MAIN, [cls._get_key(org, uuid)])
+        logs = [cls._from_item(org, i) for i in items if i["OrgID"] == org.id]
+
+        cls._prefetch_flows(org, logs)
+        return logs[0] if logs else None
+
+    @classmethod
+    def get_by_org(cls, org, *, limit=50, after_uuid=None) -> tuple[list, UUID | None, UUID | None]:
+        """
+        Gets a page of the given workspace's logs, newest first, with their flows loaded. Returns the page and the
+        after UUIDs for the previous and next pages.
+        """
+        pks = [f"org#{org.uuid}#whk#{b}" for b in "0123456789abcdef"]
+        after_sk = f"log#{after_uuid}" if after_uuid else None
+        items, prev_after_sk, next_after_sk = dynamo.merged_page_query(
+            dynamo.MAIN, pks, desc=True, limit=limit, after_sk=after_sk
+        )
+
+        logs = [cls._from_item(org, i) for i in items if i["OrgID"] == org.id]
+
+        cls._prefetch_flows(org, logs)
+
+        def sk_to_uuid(sk):
+            return UUID(sk.split("#")[1]) if sk else None
+
+        return logs, sk_to_uuid(prev_after_sk), sk_to_uuid(next_after_sk)
+
+    @staticmethod
+    def _get_key(org, uuid) -> tuple[str, str]:
+        return f"org#{org.uuid}#whk#{str(uuid)[-1]}", f"log#{uuid}"
+
+    @classmethod
+    def _from_item(cls, org, item: dict):
+        assert item["OrgID"] == org.id, "org ID mismatch for webhook log"
+
+        data = item["Data"]
+
+        return cls(
+            uuid=UUID(item["SK"].split("#")[1]),
+            org=org,
+            flow_uuid=UUID(data["flow_uuid"]),
+            url=data["url"],
+            status_code=int(data["status_code"]),
+            is_error=data["is_error"],
+            elapsed_ms=int(data["elapsed_ms"]),
+            created_on=iso8601.parse_date(data["created_on"]),
+            data_gz=item["DataGZ"],
+        )
+
+    @staticmethod
+    def _prefetch_flows(org, logs: list):
+        flows = Flow.objects.filter(org=org, uuid__in={l.flow_uuid for l in logs}).only("uuid", "name")
+        by_uuid = {f.uuid: f for f in flows}
+        for log in logs:
+            log.flow = by_uuid.get(log.flow_uuid)
+
+    def get_display(self) -> dict:
+        """
+        Gets the call's request and response for display, which are only decompressed for a single log
+        """
+        http_log = dynamo.load_jsongz(self.data_gz)["http_logs"][0]
+
+        return {
+            "url": http_log["url"],
+            "status_code": http_log.get("status_code", 0),
+            "request": http_log["request"],
+            "response": http_log.get("response", ""),
+            "elapsed_ms": http_log["elapsed_ms"],
+            "retries": http_log.get("retries", 0),
+            "created_on": http_log["created_on"],
+        }

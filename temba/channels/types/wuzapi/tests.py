@@ -5,6 +5,7 @@ from requests import RequestException
 from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from temba.tests import MockJsonResponse, TembaTest
 from temba.tests.crudl import CRUDLTestMixin
@@ -170,7 +171,7 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
         self.assertFormError(
             response.context["form"], None, "Unable to set up the bridge: the bridge answered 500 to POST /webhook"
         )
-        self.assertFalse(Channel.objects.filter(address="12065551313", is_active=True).exists())
+        self.assertFalse(Channel.objects.filter(address="12065551313", deleted_on=None).exists())
 
         # and a claim that works
         bridge_answers(
@@ -183,7 +184,7 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
         )
         response = self.client.post(claim_url, {"wuzapi_url": BRIDGE + "/", "phone_number": "12065551313"})
 
-        channel = Channel.objects.get(address="12065551313", is_active=True)
+        channel = Channel.objects.get(address="12065551313", deleted_on=None)
         self.assertEqual("WZ", channel.channel_type)
         self.assertEqual("12065551313", channel.name)
         self.assertEqual(["whatsapp"], channel.schemes)
@@ -243,7 +244,7 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
         )
         self.client.post(claim_url, {"wuzapi_url": BRIDGE, "wuzapi_token": "mine", "phone_number": "12065551313"})
 
-        channel = Channel.objects.get(address="12065551313", is_active=True)
+        channel = Channel.objects.get(address="12065551313", deleted_on=None)
         self.assertEqual("mine", channel.config["wuzapi_token"])
 
     def test_connect(self):
@@ -255,8 +256,8 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
         self.assertEqual(f"/settings/channels/{self.channel.uuid}", response.headers["temba_menu_selection"])
 
         # a released channel isn't found
-        self.channel.is_active = False
-        self.channel.save(update_fields=("is_active",))
+        self.channel.deleted_on = timezone.now()
+        self.channel.save(update_fields=("deleted_on",))
         self.login(self.admin)
         self.assertEqual(404, self.client.get(self.connect_url).status_code)
 
@@ -350,7 +351,7 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
 
         # the channel is still there to be linked again
         self.channel.refresh_from_db()
-        self.assertTrue(self.channel.is_active)
+        self.assertIsNone(self.channel.deleted_on)
 
     @patch("requests.request")
     def test_release(self, mock_request):
@@ -359,7 +360,7 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
         self.channel.soft_delete(self.admin)
 
         self.channel.refresh_from_db()
-        self.assertFalse(self.channel.is_active)
+        self.assertIsNotNone(self.channel.deleted_on)
         mock_request.assert_called_once_with(
             "POST", BRIDGE + "/session/logout", json=None, headers={"Authorization": "tok"}, timeout=10
         )
@@ -369,13 +370,13 @@ class WuzapiTypeTest(TembaTest, CRUDLTestMixin):
         mock_request.side_effect = RequestException("connection refused")
         other.soft_delete(self.admin)
         other.refresh_from_db()
-        self.assertFalse(other.is_active)
+        self.assertIsNotNone(other.deleted_on)
 
     @patch("requests.request")
     def test_webhooks_command(self, mock_request):
         released = self.create_channel("WZ", "12065551313", "12065551313", config=self.channel.config)
-        released.is_active = False
-        released.save(update_fields=("is_active",))
+        released.deleted_on = timezone.now()
+        released.save(update_fields=("deleted_on",))
 
         bridge_answers(
             mock_request,

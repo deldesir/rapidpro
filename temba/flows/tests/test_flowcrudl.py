@@ -91,7 +91,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
 
         response = self.client.post(reverse("flows.flow_copy", args=[flow1.id]))
         self.assertRedirect(response, editor_url)
-        self.assertEqual(2, self.org.flows.filter(is_active=True).count())
+        self.assertEqual(2, self.org.flows.filter(deleted_on=None).count())
 
         # archived flows still count against the limit but deleted ones don't
         flow1.soft_delete(self.admin)
@@ -443,7 +443,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
         update_url = reverse("flows.flow_update", args=[flow.uuid])
 
         def assert_triggers(expected: list):
-            actual = list(flow.triggers.filter(trigger_type="K", is_active=True).values("keywords", "is_archived"))
+            actual = list(flow.triggers.filter(trigger_type="K", deleted_on=None).values("keywords", "is_archived"))
             self.assertCountEqual(actual, expected)
 
         self.assertRequestDisallowed(update_url, [None, self.agent, self.admin2])
@@ -2546,7 +2546,7 @@ class FlowCRUDLTest(TembaTest, CRUDLTestMixin):
 
         # parent flow should now be marked as having issues
         parent.refresh_from_db()
-        self.assertTrue(parent.is_active)
+        self.assertIsNone(parent.deleted_on)
         self.assertTrue(parent.has_issues)
         self.assertNotIn(set(), set(parent.flow_dependencies.all()))
 
