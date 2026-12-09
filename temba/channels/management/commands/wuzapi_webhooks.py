@@ -12,7 +12,7 @@ class Command(BaseCommand):
         parser.add_argument("--channel", help="the UUID of a single channel to re-register")
 
     def handle(self, channel: str, *args, **options):
-        channels = Channel.objects.filter(channel_type=WuzapiType.code, is_active=True).order_by("id")
+        channels = Channel.objects.filter(channel_type=WuzapiType.code, deleted_on=None).order_by("id")
         if channel:
             channels = channels.filter(uuid=channel)
             if not channels.exists():

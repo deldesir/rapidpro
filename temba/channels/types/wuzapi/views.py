@@ -57,7 +57,7 @@ class ClaimView(ClaimViewMixin, SmartFormView):
                 raise ValidationError(_("Enter the number with its country code, digits only."))
 
             for channel in Channel.objects.filter(
-                org=self.request.org, is_active=True, channel_type=self.channel_type.code
+                org=self.request.org, deleted_on=None, channel_type=self.channel_type.code
             ):
                 if channel.address == digits:
                     raise ValidationError(_("A channel for this number already exists in this workspace."))
@@ -106,7 +106,7 @@ class ChannelActionMixin(ChannelTypeMixin, OrgObjPermsMixin):
     fields = ()
 
     def get_queryset(self):
-        return Channel.objects.filter(channel_type=self.channel_type.code, is_active=True)
+        return Channel.objects.filter(channel_type=self.channel_type.code, deleted_on=None)
 
     def derive_menu_path(self):
         return f"/settings/channels/{self.get_object().uuid}"
