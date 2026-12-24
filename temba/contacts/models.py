@@ -44,7 +44,7 @@ from temba.utils.models import (
 from temba.utils.models.counts import BaseSquashableCount
 from temba.utils.text import obfuscate, unsnakify
 from temba.utils.urns import ParsedURN, parse_number, parse_urn
-from temba.utils.uuid import uuid4
+from temba.utils.uuid import is_uuid, uuid4
 
 logger = logging.getLogger(__name__)
 
@@ -394,7 +394,9 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
     # how field is displayed in the UI
     show_in_table = models.BooleanField(default=False)
     priority = models.PositiveIntegerField(default=0)
-    agent_access = models.CharField(max_length=1, choices=ACCESS_CHOICES, default=ACCESS_VIEW)
+    operator_access = models.CharField(
+        max_length=1, choices=ACCESS_CHOICES, default=ACCESS_VIEW, db_default=ACCESS_VIEW
+    )
 
     # model managers
     objects = models.Manager()
@@ -421,7 +423,13 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
 
     @classmethod
     def create(
-        cls, org, user, name: str, value_type: str = TYPE_TEXT, featured: bool = False, agent_access: str = ACCESS_VIEW
+        cls,
+        org,
+        user,
+        name: str,
+        value_type: str = TYPE_TEXT,
+        featured: bool = False,
+        operator_access: str = ACCESS_VIEW,
     ):
         """
         Creates a new non-system field based on the given name
@@ -441,7 +449,7 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
             value_type=value_type,
             is_system=False,
             show_in_table=featured,
-            agent_access=agent_access,
+            operator_access=operator_access,
             created_by=user,
             modified_by=user,
         )
@@ -520,10 +528,35 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
 
         fields = org.fields.filter(deleted_on=None, is_proxy=False)
 
-        if viewable_by and org.get_user_role(viewable_by) == OrgRole.AGENT:
-            fields = fields.exclude(agent_access=cls.ACCESS_NONE)
+        if viewable_by and org.get_user_role(viewable_by) == OrgRole.OPERATOR:
+            fields = fields.exclude(operator_access=cls.ACCESS_NONE)
 
         return fields
+
+    @classmethod
+    def validate_import_def(cls, definition: dict, context) -> list:
+        key, name, field_type = definition.get("key"), definition.get("name"), definition.get("type")
+        errors = []
+
+        def error(msg, **params):
+            errors.append(ValidationError(msg, params={"key": context.label(key), **params}))
+
+        if not isinstance(key, str) or not cls.is_valid_key(key):
+            error(_('Field "%(key)s" has an invalid %(attr)s.'), attr="key")
+        if name is not None and not isinstance(name, str):
+            error(_('Field "%(key)s" has an invalid %(attr)s.'), attr="name")
+        if field_type not in cls.ENGINE_TYPES.values():
+            error(_('Field "%(key)s" has an invalid %(attr)s.'), attr="type")
+        elif field_type != cls.ENGINE_TYPES[cls.TYPE_DATETIME] and not errors:
+            existing = context.org.fields.filter(is_system=False, deleted_on=None, key=key).first()
+            if (
+                existing
+                and existing.value_type == cls.TYPE_DATETIME
+                and existing.campaign_events.filter(deleted_on=None).exists()
+            ):
+                error(_('Field "%(key)s" can\'t change type because it is used by campaigns.'))
+
+        return errors
 
     @classmethod
     def import_fields(cls, org, user, field_defs: list):
@@ -549,7 +582,7 @@ class ContactField(DeletedOnMixin, OrgAsset, DependencyMixin):
         return dependents
 
     def get_access(self, user) -> str:
-        return self.agent_access if self.org.get_user_role(user) == OrgRole.AGENT else self.ACCESS_EDIT
+        return self.operator_access if self.org.get_user_role(user) == OrgRole.OPERATOR else self.ACCESS_EDIT
 
     def get_attrs(self):
         return {"icon": "info" if self.is_proxy else "fields", "type": "field"}
@@ -606,7 +639,7 @@ class Contact(LegacyIDMixin, UUIDMixin, CreatedByMixin, ModifiedByMixin, Deleted
     email = models.EmailField(null=True)
     email_verified_on = models.DateTimeField(null=True)
 
-    current_session_uuid = models.UUIDField(null=True)  # waiting session if any
+    current_session_uuid = models.UUIDField(null=True)  # waiting or active session if any
     current_flow_uuid = models.UUIDField(null=True)  # not a foreign key so deleting flows doesn't scan contacts
     last_seen_on = models.DateTimeField(null=True)
 
@@ -672,7 +705,7 @@ class Contact(LegacyIDMixin, UUIDMixin, CreatedByMixin, ModifiedByMixin, Deleted
     def get_scheduled_broadcasts(self):
         return (
             self.org.broadcasts.filter(
-                schedule__next_fire__gte=timezone.now(), schedule__is_paused=False, is_active=True
+                schedule__next_fire__gte=timezone.now(), schedule__is_paused=False, deleted_on=None
             )
             .exclude(schedule=None)
             .filter(Q(contacts__in=[self]) | Q(groups__in=self.groups.all()))
@@ -1863,6 +1896,44 @@ class ContactGroup(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin,
         from temba.triggers.models import Trigger
 
         return Trigger.objects.filter(Q(groups=self) | Q(exclude_groups=self))
+
+    @classmethod
+    def is_valid_import_ref(cls, ref) -> bool:
+        """
+        Whether a reference to a group in an import can be resolved to an existing group or used to create one
+        """
+        if not isinstance(ref, dict):
+            return False
+
+        name, uuid = ref.get("name"), ref.get("uuid")
+        return (
+            isinstance(name, str)
+            and bool(name)
+            and cls.clean_name(name) == name
+            and (not uuid or (isinstance(uuid, str) and is_uuid(uuid)))
+        )
+
+    @classmethod
+    def validate_import_def(cls, definition: dict, context) -> list:
+        name, uuid, query = definition.get("name"), definition.get("uuid"), definition.get("query")
+        errors = []
+
+        def error(msg, **params):
+            errors.append(ValidationError(msg, params={"name": context.label(name), **params}))
+
+        if not isinstance(name, str) or not cls.clean_name(name):
+            error(_('Group "%(name)s" has an invalid %(attr)s.'), attr="name")
+        if uuid and not (isinstance(uuid, str) and is_uuid(uuid)):
+            error(_('Group "%(name)s" has an invalid %(attr)s.'), attr="uuid")
+        if query is not None and not isinstance(query, str):
+            error(_('Group "%(name)s" has an invalid %(attr)s.'), attr="query")
+        elif query and context.deep:
+            try:
+                mailroom.get_client().contact_parse_query(context.org, query, parse_only=True)
+            except mailroom.QueryValidationException as e:
+                error(_('Group "%(name)s" has an invalid query: %(error)s'), error=str(e))
+
+        return errors
 
     @classmethod
     def import_groups(cls, org, user, group_defs, dependency_mapping):

@@ -28,7 +28,7 @@ from temba.notifications.types import ExportFinishedNotificationType
 from temba.orgs.models import Org, OrgRole
 from temba.schedules.models import Schedule
 from temba.templates.models import Template, TemplateTranslation
-from temba.tests import TembaTest, matchers, mock_mailroom
+from temba.tests import TembaTest, cleanup, matchers, mock_mailroom
 from temba.tickets.models import Shortcut, TicketExport, Topic
 from temba.triggers.models import Trigger
 from temba.utils.uuid import uuid4, uuid7
@@ -40,7 +40,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_api_tokens(self):
         endpoint_url = reverse("api.internal.api_tokens") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -100,13 +100,13 @@ class EndpointsTest(APITestMixin, TembaTest):
         self.assertDeleteNotAllowed(endpoint_url)
 
         # no country, no results
-        self.assertGet(endpoint_url + "?level=state", [self.agent], results=[])
+        self.assertGet(endpoint_url + "?level=state", [self.operator], results=[])
 
         self.setUpLocations()
 
         self.assertGet(
             endpoint_url + "?level=state",
-            [self.agent],
+            [self.operator],
             results=[
                 {"osm_id": "171591", "name": "Eastern Province", "path": "Rwanda > Eastern Province"},
                 {"osm_id": "1708283", "name": "Kigali City", "path": "Rwanda > Kigali City"},
@@ -136,13 +136,13 @@ class EndpointsTest(APITestMixin, TembaTest):
         )
 
         # missing or invalid level, no results
-        self.assertGet(endpoint_url + "?level=hood", [self.agent], results=[])
-        self.assertGet(endpoint_url, [self.agent], results=[])
+        self.assertGet(endpoint_url + "?level=hood", [self.operator], results=[])
+        self.assertGet(endpoint_url, [self.operator], results=[])
 
     def test_ai_models(self):
         endpoint_url = reverse("api.internal.ai_models") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -194,7 +194,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_calls(self):
         endpoint_url = reverse("api.internal.calls") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -258,7 +258,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_messages(self):
         endpoint_url = reverse("api.internal.messages") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -603,13 +603,13 @@ class EndpointsTest(APITestMixin, TembaTest):
         )
 
         # fields can be updated, subject to the same agent access rules as the public API
-        self.create_field("nickname", "Nickname", agent_access=ContactField.ACCESS_VIEW)
+        self.create_field("nickname", "Nickname", operator_access=ContactField.ACCESS_VIEW)
         self.assertPost(endpoint_url + f"?uuid={joe.uuid}", self.editor, {"fields": {"nickname": "Jo"}})
         joe.refresh_from_db()
         self.assertEqual("Jo", joe.get_field_value(self.org.fields.get(key="nickname")))
         self.assertPost(
             endpoint_url + f"?uuid={joe.uuid}",
-            self.agent,
+            self.operator,
             {"fields": {"nickname": "Joey"}},
             errors={"fields": "Editing of 'nickname' values disallowed for current user."},
         )
@@ -665,7 +665,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_campaigns(self):
         endpoint_url = reverse("api.internal.campaigns") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -745,7 +745,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_channels(self):
         endpoint_url = reverse("api.internal.channels") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -882,8 +882,9 @@ class EndpointsTest(APITestMixin, TembaTest):
                 {"in": [0] * 14, "out": [0] * 14, "failed": [0] * 14}, rows[str(telegram.uuid)]["activity"]
             )
 
-            # the share of what a channel sent each day which failed, for its sparkline when it's failing
-            self.assertEqual([0] * 12 + [66.7, 0], rows[str(vonage.uuid)]["activity"]["failed"])
+            # the share of what a channel sent each day which failed, for its sparkline when it's failing, with days
+            # which sent nothing taking the rate of the nearest day which did rather than dipping to zero
+            self.assertEqual([66.7] * 14, rows[str(vonage.uuid)]["activity"]["failed"])
             return True
 
         # slow channels are only pointed out to workspaces big enough for it to matter
@@ -910,7 +911,7 @@ class EndpointsTest(APITestMixin, TembaTest):
 
         endpoint_url = reverse("api.internal.channel_logs") + f".json?channel={channel.uuid}"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent, self.editor])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator, self.editor])
 
         # newest first, a page at a time, each linking to its page
         self.login(self.admin)
@@ -938,10 +939,11 @@ class EndpointsTest(APITestMixin, TembaTest):
             self.assertEqual(404, response.status_code)
         self.assertEqual(404, self.client.get(endpoint_url + "&after=nope").status_code)
 
+    @cleanup(valkey=True)
     def test_flows(self):
         endpoint_url = reverse("api.internal.flows") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -958,14 +960,16 @@ class EndpointsTest(APITestMixin, TembaTest):
             flow1.tallies.create(scope=scope, count=count)
         flow2.tallies.create(scope="status:W", count=5)
 
-        # and some recent engagement for the sparkline
+        # and some recent engagement for the sparkline, with today's partly still in Valkey
         today = timezone.now().date()
-        flow1.tallies.create(scope=f"msgsin:date:{today - timedelta(days=1)}", count=3)
-        flow1.tallies.create(scope=f"msgsin:date:{today}", count=4)
-        get_valkey_connection().hset("{tallies}:live", f"F{flow1.id}|msgsin:date:{today}", 1)
+        too_old = today - timedelta(days=Flow.ACTIVITY_SERIES_DAYS)
+        flow1.tallies.create(scope=f"msgsin:date@{too_old}", count=9)
+        flow1.tallies.create(scope=f"msgsin:date@{today - timedelta(days=1)}", count=5)
+        flow1.tallies.create(scope=f"msgsin:date@{today}", count=4)
+        get_valkey_connection().hset("{tallies}:live", f"F{flow1.id}|msgsin:date@{today}", 3)
 
         # without the endpoint's bulk prefetch, the series reads the tallies directly
-        self.assertEqual([3, 5], flow1.get_activity_series()[-2:])
+        self.assertEqual([5, 7], flow1.get_activity_series()[-2:])
 
         # default folder is `active`, most recently saved first
         response = self.assertGet(endpoint_url, [self.editor, self.admin], results=[flow2, flow1])
@@ -994,7 +998,7 @@ class EndpointsTest(APITestMixin, TembaTest):
             self.assertEqual(2, first["ongoing"])
             self.assertEqual(0.5, first["completion"])
             self.assertEqual(Flow.ACTIVITY_SERIES_DAYS, len(first["activity"]))
-            self.assertEqual([3, 5], first["activity"][-2:])
+            self.assertEqual([5, 7], first["activity"][-2:])
 
             second = [r for r in data["results"] if r["uuid"] == str(flow2.uuid)][0]
             self.assertEqual("voice", second["type"])
@@ -1022,7 +1026,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_flow_labels(self):
         endpoint_url = reverse("api.internal.flow_labels") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -1109,7 +1113,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_assets(self):
         endpoint_url = reverse("api.internal.assets") + ".json"
 
-        self.assertPostNotPermitted(endpoint_url, [None, self.agent])
+        self.assertPostNotPermitted(endpoint_url, [None, self.operator])
         self.assertGetNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -1268,7 +1272,7 @@ class EndpointsTest(APITestMixin, TembaTest):
         endpoint_url = reverse("api.internal.orgs") + ".json"
         self.assertGet(
             endpoint_url,
-            [self.agent, self.editor, self.admin],
+            [self.operator, self.editor, self.admin],
             results=[{"id": self.org.id, "name": "Nyaruka"}],
             num_queries=NUM_BASE_QUERIES + 1,
         )
@@ -1284,7 +1288,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_articles(self):
         endpoint_url = reverse("api.internal.articles") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -1399,7 +1403,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_templates(self):
         endpoint_url = reverse("api.internal.templates") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -1549,7 +1553,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_broadcasts(self):
         endpoint_url = reverse("api.internal.broadcasts") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 
@@ -1670,7 +1674,7 @@ class EndpointsTest(APITestMixin, TembaTest):
     def test_triggers(self):
         endpoint_url = reverse("api.internal.triggers") + ".json"
 
-        self.assertGetNotPermitted(endpoint_url, [None, self.agent])
+        self.assertGetNotPermitted(endpoint_url, [None, self.operator])
         self.assertPostNotAllowed(endpoint_url)
         self.assertDeleteNotAllowed(endpoint_url)
 

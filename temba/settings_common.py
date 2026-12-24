@@ -207,9 +207,15 @@ TEMPLATES = [
                 "temba.context_processors.config",
                 "temba.orgs.views.context_processors.org_perms_processor",
             ],
+            # parsed templates are cached for the life of the process, which naming loaders turns off unless asked for
             "loaders": [
-                "django.template.loaders.filesystem.Loader",
-                "django.template.loaders.app_directories.Loader",
+                (
+                    "django.template.loaders.cached.Loader",
+                    [
+                        "django.template.loaders.filesystem.Loader",
+                        "django.template.loaders.app_directories.Loader",
+                    ],
+                )
             ],
         },
     }
@@ -736,7 +742,7 @@ GROUP_PERMISSIONS = {
         "tickets.topic.*",
         "triggers.trigger.*",
     ),
-    "Agents": (
+    "Operators": (
         "contacts.contact_chat",
         "contacts.contact_interrupt",
         "notifications.notification_list",
@@ -756,7 +762,7 @@ GROUP_PERMISSIONS = {
 # extra permissions that only apply to API requests (wildcard notation not supported here)
 API_PERMISSIONS = {
     "Editors": ("orgs.org_list", "users.user_list"),
-    "Agents": (
+    "Operators": (
         "contacts.contact_create",
         "contacts.contact_list",
         "contacts.contact_update",
@@ -1038,6 +1044,7 @@ HELPSITE_CNAME_TARGET = None
 GLOBAL_VALUE_SIZE = 10_000  # max length of global values
 
 ORG_LIMIT_DEFAULTS = {
+    "agents": 10,
     "channels": 10,
     "contacts": 10_000_000,
     "fields": 250,

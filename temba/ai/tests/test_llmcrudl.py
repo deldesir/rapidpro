@@ -4,7 +4,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from temba.ai.models import LLM
+from temba.ai.models import LLM, Agent
 from temba.ai.types.openai.type import OpenAIType
 from temba.ai.types.openai_azure.type import OpenAIAzureType
 from temba.mailroom.client.exceptions import AIServiceException
@@ -25,7 +25,7 @@ class LLMCRUDLTest(TembaTest, CRUDLTestMixin):
     def test_list(self):
         list_url = reverse("ai.llm_list")
 
-        self.assertRequestDisallowed(list_url, [None, self.agent])
+        self.assertRequestDisallowed(list_url, [None, self.operator])
 
         response = self.assertListFetch(list_url, [self.editor, self.admin])
         self.assertEqual("settings/ai", response.headers[TEMBA_MENU_SELECTION])
@@ -116,7 +116,7 @@ class LLMCRUDLTest(TembaTest, CRUDLTestMixin):
     def test_update(self, mock_get_models):
         update_url = reverse("ai.llm_update", args=[self.openai.uuid])
 
-        self.assertRequestDisallowed(update_url, [None, self.agent, self.editor, self.admin2])
+        self.assertRequestDisallowed(update_url, [None, self.operator, self.editor, self.admin2])
 
         response = self.assertUpdateFetch(update_url, [self.admin], form_fields={"provider": "openai"})
         providers = dict(response.context["form"].fields["provider"].choices)
@@ -223,7 +223,7 @@ class LLMCRUDLTest(TembaTest, CRUDLTestMixin):
     def test_translate(self, mr_mocks):
         translate_url = reverse("ai.llm_translate", args=[self.openai.uuid])
 
-        self.assertRequestDisallowed(translate_url, [None, self.agent])
+        self.assertRequestDisallowed(translate_url, [None, self.operator])
 
         translated = {"a1:text": ["Hola"]}
         mr_mocks.llm_translate(translated)
@@ -247,13 +247,36 @@ class LLMCRUDLTest(TembaTest, CRUDLTestMixin):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {"error": "rate limit exceeded"})
 
+    @patch("temba.ai.models.LLM.translate")
+    def test_translate_invalid_request(self, translate):
+        url = reverse("ai.llm_translate", args=[self.openai.uuid])
+        self.login(self.editor)
+        valid = {"source": "eng", "target": "spa", "items": {"hello_greeting": ["Hello"]}}
+        for body in (
+            "{",
+            [],
+            {},
+            {"source": "eng", "target": "spa"},
+            {**valid, "source": 123},
+            {**valid, "target": ""},
+            {**valid, "items": {}},
+            {**valid, "items": ["Hello"]},
+            {**valid, "items": {"hello_greeting": "Hello"}},
+            {**valid, "items": {"hello_greeting": ["Hello", None]}},
+        ):
+            with self.subTest(body=body):
+                response = self.client.post(url, body, content_type="application/json")
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {"error": "Invalid translation request."})
+        translate.assert_not_called()
+
     def test_usages(self):
         usages_url = reverse("ai.llm_usages", args=[self.openai.uuid])
 
         flow = self.create_flow("Color Flow")
         flow.llm_dependencies.add(self.openai)
 
-        self.assertRequestDisallowed(usages_url, [None, self.agent, self.admin2])
+        self.assertRequestDisallowed(usages_url, [None, self.operator, self.admin2])
         response = self.assertReadFetch(usages_url, [self.editor, self.admin], context_object=self.openai)
 
         self.assertEqual({"flow": [flow]}, {t: list(qs) for t, qs in response.context["dependents"].items()})
@@ -265,7 +288,7 @@ class LLMCRUDLTest(TembaTest, CRUDLTestMixin):
         self.flow = self.create_flow("Color Flow")
         self.flow.llm_dependencies.add(self.openai)
 
-        self.assertRequestDisallowed(delete_url, [None, self.editor, self.agent, self.admin2])
+        self.assertRequestDisallowed(delete_url, [None, self.editor, self.operator, self.admin2])
 
         # fetch delete modal
         response = self.assertDeleteFetch(delete_url, [self.admin])
@@ -288,6 +311,16 @@ class LLMCRUDLTest(TembaTest, CRUDLTestMixin):
         self.flow.refresh_from_db()
         self.assertTrue(self.flow.has_issues)
         self.assertNotIn(self.openai, self.flow.llm_dependencies.all())
+
+        # LLMs used by agents can't be deleted, and the agents are listed without links as they have no pages yet
+        used = LLM.create(self.org, self.admin, OpenAIType(), "gpt-5.4-mini", "Used", {})
+        Agent.create(self.org, self.admin, name="Wren", llm=used, instructions="")
+        delete_url = reverse("ai.llm_delete", args=[used.uuid])
+
+        response = self.assertDeleteFetch(delete_url, [self.admin])
+        self.assertContains(response, "can't be deleted as it is still used by the following items:")
+        self.assertContains(response, "Wren")
+        self.assertNotContains(response, 'type="submit"')
 
         # system LLMs can't be deleted
         system = LLM.create(self.org, self.admin, OpenAIType(), "gpt-5.4-mini", "System", {})

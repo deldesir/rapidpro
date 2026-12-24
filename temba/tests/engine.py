@@ -11,6 +11,7 @@ from temba.utils.uuid import uuid4
 
 # engine session statuses to db statuses
 SESSION_STATUSES = {
+    "suspended": FlowSession.STATUS_SUSPENDED,
     "waiting": FlowSession.STATUS_WAITING,
     "completed": FlowSession.STATUS_COMPLETED,
     "interrupted": FlowSession.STATUS_INTERRUPTED,
@@ -267,7 +268,7 @@ class MockSessionWriter:
                 exited_on=interrupted_on,
             )
 
-        if self.output["status"] == "waiting":
+        if self.output["status"] in ("suspended", "waiting"):
             ended_on = None
         else:
             ended_on = timezone.now()

@@ -4,7 +4,7 @@ from json import JSONDecodeError
 
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 from smartmin.views import (
     SmartCreateView,
     SmartCRUDL,
@@ -24,7 +24,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.storage import FileSystemStorage, storages
 from django.db.models import F, Prefetch, Q
 from django.db.models.functions import Lower
-from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -37,6 +37,7 @@ from temba.api.models import Resthook
 from temba.campaigns.models import Campaign
 from temba.flows.models import Flow
 from temba.formax import FormaxMixin, FormaxSectionMixin
+from temba.notifications.models import Notification
 from temba.tickets.models import Team
 from temba.utils import audit, json, languages, on_transaction_commit, str_to_bool
 from temba.utils.email import parse_smtp_url
@@ -50,6 +51,7 @@ from temba.utils.fields import (
 )
 from temba.utils.text import generate_secret
 from temba.utils.timezones import TimeZoneFormField
+from temba.utils.uuid import is_uuid
 from temba.utils.views.mixins import (
     ComponentFormMixin,
     ContextMenuMixin,
@@ -58,6 +60,7 @@ from temba.utils.views.mixins import (
     NoNavMixin,
     ScopedUpdateMixin,
     SpaMixin,
+    UUIDObjectMixin,
 )
 
 from ..models import DefinitionExport, Export, IntegrationType, Invitation, Org, OrgImport, OrgMembership, OrgRole, User
@@ -118,7 +121,7 @@ class IntegrationFormaxView(FormaxSectionMixin, ComponentFormMixin, OrgPermsMixi
 
 class UserCRUDL(SmartCRUDL):
     model = User
-    actions = ("list", "team", "update", "delete", "edit")
+    actions = ("list", "team", "update", "delete", "edit", "notifications")
 
     class List(RequireFeatureMixin, SpaMixin, BaseListView):
         require_feature = Org.FEATURE_USERS
@@ -251,9 +254,9 @@ class UserCRUDL(SmartCRUDL):
         def derive_exclude(self):
             exclude = [] if Org.FEATURE_TEAMS in self.request.org.features else ["team"]
 
-            # only show agent-specific fields if the current user being edited is an agent
+            # only show operator-specific fields if the user being edited is an operator
             membership = self.request.org.get_membership(self.object, explicit_only=True)
-            if membership.role != OrgRole.AGENT:
+            if membership.role != OrgRole.OPERATOR:
                 exclude.extend(["can_assign", "can_reply_non_own"])
 
             return exclude
@@ -275,13 +278,13 @@ class UserCRUDL(SmartCRUDL):
         def save(self, obj):
             role = OrgRole.from_code(self.form.cleaned_data["role"])
             team = self.form.cleaned_data.get("team")
-            team = (team or self.request.org.default_team) if role == OrgRole.AGENT else None
+            team = (team or self.request.org.default_team) if role == OrgRole.OPERATOR else None
 
             can_assign = self.form.cleaned_data.get("can_assign", True)
             can_reply_non_own = self.form.cleaned_data.get("can_reply_non_own", True)
 
-            # non-agent roles always have full permissions
-            if role != OrgRole.AGENT:
+            # non-operator roles always have full permissions
+            if role != OrgRole.OPERATOR:
                 can_assign = True
                 can_reply_non_own = True
 
@@ -368,11 +371,51 @@ class UserCRUDL(SmartCRUDL):
             initial["avatar"] = self.object.avatar
             return initial
 
+    class Notifications(SmartTemplateView):
+        """
+        Lets a user see and change whether they get notification emails for each workspace they're a member of
+        """
+
+        mfa_exempt = True  # part of the account pages where two-factor authentication is set up
+        title = _("Notifications")
+
+        def has_permission(self, request, *args, **kwargs):
+            return self.request.user.is_authenticated
+
+        def get_memberships(self):
+            return (
+                OrgMembership.objects.filter(user=self.request.user, org__deleted_on=None)
+                .select_related("org")
+                .order_by(Lower("org__name"))
+            )
+
+        def get_context_data(self, **kwargs):
+            context = super().get_context_data(**kwargs)
+            context["memberships"] = self.get_memberships()
+            context["is_verified"] = self.request.user.is_verified()
+            return context
+
+        def post(self, request, *args, **kwargs):
+            org_uuid = request.POST.get("org", "")
+            if not is_uuid(org_uuid):
+                raise Http404()
+
+            membership = get_object_or_404(self.get_memberships(), org__uuid=org_uuid)
+            enabled = str_to_bool(request.POST.get("email_notifications"))
+
+            if enabled and not membership.email_notifications:
+                membership.email_notifications = True
+                membership.save(update_fields=("email_notifications",))
+            elif not enabled and membership.email_notifications:
+                Notification.unsubscribe(membership)
+
+            return JsonResponse({"email_notifications": membership.email_notifications})
+
 
 class InvitationMixin:
     @cached_property
     def invitation(self, **kwargs):
-        return Invitation.objects.filter(secret=self.kwargs["secret"], is_active=True).first()
+        return Invitation.objects.filter(secret=self.kwargs["secret"], status=Invitation.STATUS_PENDING).first()
 
     @classmethod
     def derive_url_pattern(cls, path, action):
@@ -500,7 +543,7 @@ class OrgCRUDL(SmartCRUDL):
                             name=_("Invitations"),
                             icon="invitations",
                             href="orgs.invitation_list",
-                            count=org.invitations.filter(is_active=True).count(),
+                            count=org.invitations.filter(status=Invitation.STATUS_PENDING).count(),
                         )
                     )
                     if Org.FEATURE_TEAMS in org.features:
@@ -1675,6 +1718,7 @@ class InvitationCRUDL(SmartCRUDL):
         def get_context_data(self, **kwargs):
             context = super().get_context_data(**kwargs)
             context["validity_days"] = settings.INVITATION_VALIDITY.days
+            context["retain_days"] = Invitation.RETAIN_FOR.days
             context["has_teams"] = Org.FEATURE_TEAMS in self.request.org.features
             return context
 
@@ -1701,7 +1745,7 @@ class InvitationCRUDL(SmartCRUDL):
                 if self.org.users.filter(email__iexact=email).exists():
                     raise ValidationError(_("User is already a member of this workspace."))
 
-                if self.org.invitations.filter(email__iexact=email, is_active=True).exists():
+                if self.org.invitations.filter(email__iexact=email, status=Invitation.STATUS_PENDING).exists():
                     raise ValidationError(_("User has already been invited to this workspace."))
 
                 return email
@@ -1731,7 +1775,7 @@ class InvitationCRUDL(SmartCRUDL):
 
         def save(self, obj):
             role = OrgRole.from_code(self.form.cleaned_data["role"])
-            team = (obj.team or self.request.org.default_team) if role == OrgRole.AGENT else None
+            team = (obj.team or self.request.org.default_team) if role == OrgRole.OPERATOR else None
 
             self.object = Invitation.create(self.request.org, self.request.user, obj.email, role, team=team)
 
@@ -1745,6 +1789,9 @@ class InvitationCRUDL(SmartCRUDL):
         require_feature = Org.FEATURE_USERS
         cancel_url = "@orgs.invitation_list"
         redirect_url = "@orgs.invitation_list"
+
+        def get_queryset(self, **kwargs):
+            return super().get_queryset(**kwargs).filter(status=Invitation.STATUS_PENDING)
 
         def post(self, request, *args, **kwargs):
             self.get_object().revoke(request.user)
@@ -1767,23 +1814,23 @@ class OrgImportCRUDL(SmartCRUDL):
                 self.org = org
 
             def clean_file(self):
-                # check that it isn't too old
                 data = self.cleaned_data["file"].read()
                 try:
                     json_data = json.loads(force_str(data))
                 except DjangoUnicodeDecodeError, ValueError:
                     raise ValidationError(_("This file is not a valid flow definition file."))
 
-                if not isinstance(json_data, dict):
-                    raise ValidationError(_("This file is not a valid flow definition file."))
-
-                if Version(str(json_data.get("version", 0))) < Version(Org.EARLIEST_IMPORT_VERSION):
-                    raise ValidationError(_("This file is no longer valid. Please export a new version and try again."))
-
-                for flow in json_data.get("flows", []):
-                    spec = flow.get("spec_version")
-                    if spec and Version(spec) > Version(Flow.CURRENT_SPEC_VERSION):
+                flows = json_data.get("flows", []) if isinstance(json_data, dict) else []
+                for flow in flows if isinstance(flows, list) else []:
+                    try:
+                        spec = Version(str(flow["spec_version"]))
+                    except TypeError, KeyError, InvalidVersion:
+                        continue  # checked by clean_import below
+                    if spec > Version(Flow.CURRENT_SPEC_VERSION):
                         raise ValidationError(_("This file contains flows with a version that is too new."))
+
+                # checks which need mailroom are left to the import task
+                json_data = self.org.clean_import(json_data, deep=False)
 
                 # an import has to be all or nothing because its triggers and campaigns reference its flows, so we
                 # refuse one that couldn't fit. flows in the file which match existing ones would be updated rather
@@ -1831,8 +1878,7 @@ class ExportCRUDL(SmartCRUDL):
     model = Export
     actions = ("download",)
 
-    class Download(SpaMixin, ContextMenuMixin, OrgObjPermsMixin, SmartReadView):
-        slug_url_kwarg = "uuid"
+    class Download(UUIDObjectMixin, SpaMixin, ContextMenuMixin, OrgObjPermsMixin, SmartReadView):
         menu_path = "/settings/workspace"
         title = _("Export")
 
