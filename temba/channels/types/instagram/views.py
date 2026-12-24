@@ -10,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from temba.orgs.views.mixins import OrgObjPermsMixin
 from temba.utils.text import truncate
+from temba.utils.views.mixins import UUIDObjectMixin
 
 from ...models import Channel
 from ...views import ChannelTypeMixin, ClaimViewMixin
@@ -96,6 +97,26 @@ class ClaimView(ClaimViewMixin, SmartFormView):
                 if page_access_token == "":  # pragma: no cover
                     raise Exception("Empty page access token!")
 
+                # requires instagram_basic permission
+                # https://developers.facebook.com/docs/instagram-api/reference/page#read
+                url = f"https://graph.facebook.com/{page_id}?fields=instagram_business_account"
+                params = {"access_token": auth_token}
+
+                response = requests.get(url, params=params)
+
+                if response.status_code != 200:  # pragma: no cover
+                    raise Exception("Failed to get IG user")
+
+                account = response.json().get("instagram_business_account") or {}
+                address = (account.get("id") or "").strip()
+                if not address:
+                    raise forms.ValidationError(
+                        _(
+                            "We couldn't find an Instagram account for this Facebook Page. "
+                            "Check that the account is linked to the Page and that you've granted access, then try again."
+                        )
+                    )
+
                 url = f"https://graph.facebook.com/v22.0/{page_id}/subscribed_apps"
                 params = {"access_token": page_access_token}
                 data = {"subscribed_fields": "messages,messaging_postbacks"}
@@ -107,20 +128,10 @@ class ClaimView(ClaimViewMixin, SmartFormView):
 
                 self.cleaned_data["page_access_token"] = page_access_token
                 self.cleaned_data["name"] = truncate(name, Channel._meta.get_field("name").max_length)
+                self.cleaned_data["address"] = address
 
-                # requires instagram_basic permission
-                # https://developers.facebook.com/docs/instagram-api/reference/page#read
-                url = f"https://graph.facebook.com/{page_id}?fields=instagram_business_account"
-                params = {"access_token": auth_token}
-
-                response = requests.get(url, params=params)
-
-                if response.status_code != 200:  # pragma: no cover
-                    raise Exception("Failed to get IG user")
-
-                response_json = response.json()
-                self.cleaned_data["address"] = response_json.get("instagram_business_account").get("id")
-
+            except forms.ValidationError:
+                raise
             except Exception as e:
                 logger.error(f"Unable to connect Instagram channel with error: {str(e)}", exc_info=True)
                 raise forms.ValidationError(_("Sorry your Instagram channel could not be connected. Please try again"))
@@ -167,7 +178,7 @@ class ClaimView(ClaimViewMixin, SmartFormView):
         return super().form_valid(form)
 
 
-class RefreshToken(ChannelTypeMixin, OrgObjPermsMixin, SmartModelActionView, SmartFormView):
+class RefreshToken(UUIDObjectMixin, ChannelTypeMixin, OrgObjPermsMixin, SmartModelActionView, SmartFormView):
     class Form(forms.Form):
         user_access_token = forms.CharField(min_length=32, required=True)
         fb_user_id = forms.CharField(
@@ -175,7 +186,6 @@ class RefreshToken(ChannelTypeMixin, OrgObjPermsMixin, SmartModelActionView, Sma
             help_text=_("The Facebook user ID of the admin who connected the channel."),
         )
 
-    slug_url_kwarg = "uuid"
     success_url = "uuid@channels.channel_read"
     form_class = Form
     permission = "channels.channel_claim"

@@ -9,11 +9,12 @@ from uuid import UUID
 
 import iso8601
 from django_valkey import get_valkey_connection
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
-from django.db import models, transaction
+from django.core.exceptions import ValidationError
+from django.db import DEFAULT_DB_ALIAS, models, transaction
 from django.db.models import Prefetch, Q, Sum
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -42,7 +43,7 @@ from temba.utils.models import (
     delete_in_batches,
 )
 from temba.utils.models.counts import BaseSquashableCount
-from temba.utils.uuid import uuid4
+from temba.utils.uuid import is_uuid, uuid4
 
 from . import legacy
 from .changes import compute_changes
@@ -235,6 +236,58 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, Depende
 
         return flow
 
+    @staticmethod
+    def get_import_def_attr(definition: dict, attr: str):
+        """
+        Gets an attribute of a flow definition in an import, which if it's not yet migrated may be in its metadata
+        """
+        if attr in definition:
+            return definition[attr]
+
+        metadata = definition.get("metadata")
+        return metadata.get(attr) if isinstance(metadata, dict) else None
+
+    @classmethod
+    def validate_import_def(cls, definition: dict, context) -> list:
+        """
+        Validates a flow definition being imported, migrating it in place to the current spec version if this is a
+        deep validation. Otherwise a legacy definition can't be checked.
+        """
+        name = cls.get_import_def_attr(definition, cls.DEFINITION_NAME)
+        errors = []
+
+        def error(msg, **params):
+            errors.append(ValidationError(msg, params={"name": context.label(name), **params}))
+
+        if context.deep:
+            try:
+                migrated = cls.migrate_definition(definition, flow=None)
+            except mailroom.FlowValidationException as e:
+                error(_('Flow "%(name)s" is invalid: %(error)s'), error=str(e))
+                return errors
+
+            definition.clear()
+            definition.update(migrated)
+        elif "version" in definition:
+            return errors
+
+        uuid = definition.get(cls.DEFINITION_UUID)
+        flow_type = definition.get(cls.DEFINITION_TYPE)
+        spec_version = definition.get(cls.DEFINITION_SPEC_VERSION)
+
+        if not isinstance(uuid, str) or not is_uuid(uuid):
+            error(_('Flow "%(name)s" has an invalid %(attr)s.'), attr=cls.DEFINITION_UUID)
+        if not isinstance(name, str) or not cls.clean_name(name):
+            error(_('Flow "%(name)s" has an invalid %(attr)s.'), attr=cls.DEFINITION_NAME)
+        if flow_type not in cls.GOFLOW_TYPES.values():
+            error(_('Flow "%(name)s" has an invalid %(attr)s.'), attr=cls.DEFINITION_TYPE)
+        try:
+            Version(str(spec_version))
+        except InvalidVersion:
+            error(_('Flow "%(name)s" has an invalid %(attr)s.'), attr=cls.DEFINITION_SPEC_VERSION)
+
+        return errors
+
     @classmethod
     def import_flows(cls, org, user, export_json, dependency_mapping, same_site=False):
         """
@@ -245,7 +298,7 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, Depende
         db_types = {value: key for key, value in Flow.GOFLOW_TYPES.items()}
 
         # fetch or create all the flow db objects
-        for flow_def in export_json["flows"]:
+        for flow_def in export_json.get("flows", []):
             flow_version = Version(flow_def[Flow.DEFINITION_SPEC_VERSION])
             flow_type = db_types[flow_def[Flow.DEFINITION_TYPE]]
             flow_uuid = flow_def[Flow.DEFINITION_UUID]
@@ -593,20 +646,22 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, Depende
         return defaultdict(int, {scope[7:]: count for scope, count in counts.items()})
 
     @classmethod
-    def _activity_series_scopes(cls) -> list[str]:
-        today = timezone.now().date()
-        return [f"msgsin:date:{today - timedelta(days=d)}" for d in range(cls.ACTIVITY_SERIES_DAYS - 1, -1, -1)]
+    def _activity_series_period(cls) -> tuple[date, date]:
+        until = timezone.now().date() + timedelta(days=1)
+        return until - timedelta(days=cls.ACTIVITY_SERIES_DAYS), until
 
     @classmethod
-    def prefetch_activity_series(cls, flows):
+    def prefetch_activity_series(cls, flows, *, using: str = DEFAULT_DB_ALIAS):
         """
         Prefetches the counts required by get_activity_series
         """
 
-        totals = FlowTally.get_totals_by_flow(flows, cls._activity_series_scopes())
+        since, until = cls._activity_series_period()
+        totals = FlowTally.get_daily_totals_by_flow(flows, ["msgsin:date"], since, until, using=using)
+
         by_flow = defaultdict(dict)
-        for (flow_id, scope), count in totals.items():
-            by_flow[flow_id][scope] = count
+        for (flow_id, day, _scope), count in totals.items():
+            by_flow[flow_id][day] = count
 
         for flow in flows:
             flow._msgsin_by_date = by_flow[flow.id]
@@ -617,14 +672,15 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, Depende
         view sparkline. Empty if there's been no engagement in the window.
         """
 
-        scopes = self._activity_series_scopes()
+        since, until = self._activity_series_period()
 
         if hasattr(self, "_msgsin_by_date"):
             counts = self._msgsin_by_date
         else:
-            counts = FlowTally.get_totals(self, scopes)
+            totals = FlowTally.get_daily_totals(self, ["msgsin:date"], since, until)
+            counts = {day: count for (day, _scope), count in totals.items()}
 
-        series = [counts.get(scope, 0) for scope in scopes]
+        series = [counts.get(since + timedelta(days=d), 0) for d in range((until - since).days)]
         return series if any(series) else []
 
     def as_json(self, context=None) -> dict:
@@ -892,21 +948,13 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, Depende
         return flow_def
 
     @classmethod
-    def migrate_export(cls, org, exported_json, same_site, version):
-        # use legacy migrations to get export to final legacy version
-        if version < Version(Flow.FINAL_LEGACY_VERSION):
-            from temba.flows.legacy import exports
+    def migrate_legacy_export(cls, org, exported_json, same_site, version):
+        """
+        Migrates an export to the final legacy version, i.e. as far as legacy migrations can take it
+        """
+        from temba.flows.legacy import exports
 
-            exported_json = exports.migrate(org, exported_json, same_site, version)
-
-        migrated_flows = []
-        for flow_def in exported_json["flows"]:
-            migrated_def = Flow.migrate_definition(flow_def, flow=None)
-            migrated_flows.append(migrated_def)
-
-        exported_json["flows"] = migrated_flows
-
-        return exported_json
+        return exports.migrate(org, exported_json, same_site, version)
 
     def update_dependencies(self, dependencies):
         # build a lookup of types to identifier lists
@@ -955,18 +1003,14 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, Depende
         Gets engagement counts (i.e. messages in) for the last ENGAGEMENT_TIMELINE_DAYS days, rolled up into weeks
         starting on Mondays so that a year of them is still readable as a bar chart.
         """
-        since = timezone.now().date() - timedelta(days=self.ENGAGEMENT_TIMELINE_DAYS - 1)
+        until = timezone.now().date() + timedelta(days=1)
+        since = until - timedelta(days=self.ENGAGEMENT_TIMELINE_DAYS)
         since += timedelta(days=-since.weekday() % 7)  # drop any partial first week as older days may be trimmed
 
-        daily = (
-            self.tallies.filter(scope__startswith="msgsin:date:", scope__gte=f"msgsin:date:{since}")
-            .order_by("scope")
-            .values_list("scope", "count")
-        )
+        totals = FlowTally.get_daily_totals(self, ["msgsin:date"], since, until)
 
         weekly = defaultdict(int)
-        for scope, count in daily:
-            day = date.fromisoformat(scope[12:])
+        for (day, _scope), count in sorted(totals.items()):
             weekly[day - timedelta(days=day.weekday())] += count
 
         return {"dates": list(weekly.keys()), "counts": list(weekly.values())}
@@ -977,8 +1021,8 @@ class Flow(PublishedAssetMixin, LegacyIDMixin, OrgAsset, DeletedOnMixin, Depende
         """
 
         counts = (
-            self.tallies.filter(scope__startswith="msgsin:date:")
-            .extra({"dow": "extract(dow FROM split_part(scope, ':', 3)::date)::int"})
+            self.tallies.filter(scope__startswith="msgsin:date@")
+            .extra({"dow": "extract(dow FROM split_part(scope, '@', 2)::date)::int"})
             .values("dow")
             .annotate(count=Sum("count"))
         )
@@ -1074,12 +1118,14 @@ class FlowSession(models.Model):
     A contact's session with the flow engine
     """
 
+    STATUS_SUSPENDED = "S"  # suspended mid-sprint while a service request (e.g. a webhook) is made
     STATUS_WAITING = "W"
     STATUS_COMPLETED = "C"
     STATUS_INTERRUPTED = "I"
     STATUS_EXPIRED = "X"
     STATUS_FAILED = "F"
     STATUS_CHOICES = (
+        (STATUS_SUSPENDED, "Suspended"),
         (STATUS_WAITING, "Waiting"),
         (STATUS_COMPLETED, "Completed"),
         (STATUS_INTERRUPTED, "Interrupted"),
@@ -1102,6 +1148,9 @@ class FlowSession(models.Model):
     created_on = models.DateTimeField(default=timezone.now)
     ended_on = models.DateTimeField(null=True)
 
+    # when this session last suspended at a service request, if it's still suspended there
+    suspended_on = models.DateTimeField(null=True)
+
     def __repr__(self):  # pragma: no cover
         return f"<FlowSession: uuid={self.uuid} contact={self.contact_uuid}>"
 
@@ -1111,9 +1160,10 @@ class FlowSession(models.Model):
             models.Index(name="flowsessions_ended", fields=("ended_on",), condition=Q(ended_on__isnull=False)),
         ]
         constraints = [
-            # ensure that non-waiting sessions have an ended_on
+            # ensure that ended sessions have an ended_on
             models.CheckConstraint(
-                condition=Q(status="W") | Q(ended_on__isnull=False), name="flows_session_non_waiting_has_ended_on"
+                condition=Q(status__in=("S", "W")) | Q(ended_on__isnull=False),
+                name="flows_session_ended_has_ended_on",
             ),
         ]
 
@@ -1421,6 +1471,27 @@ class FlowTally(BaseTally):
         Gets totals by flow id and scope for the given scopes in each of the given flows, omitting those with no total.
         """
         return cls._get_totals([f.id for f in flows], scopes)
+
+    @classmethod
+    def get_daily_totals(
+        cls, flow, scopes: list[str], since: date, until: date, using: str = DEFAULT_DB_ALIAS
+    ) -> dict[tuple[date, str], int]:
+        """
+        Gets totals by day and scope for the given undated scopes over days from since up to until, omitting those with
+        no total. See BaseTally._get_daily_totals for using.
+        """
+        totals = cls.get_daily_totals_by_flow([flow], scopes, since, until, using=using)
+        return {(day, scope): count for (_, day, scope), count in totals.items()}
+
+    @classmethod
+    def get_daily_totals_by_flow(
+        cls, flows, scopes: list[str], since: date, until: date, using: str = DEFAULT_DB_ALIAS
+    ) -> dict[tuple[int, date, str], int]:
+        """
+        Gets totals by flow id, day and scope for the given undated scopes in each of the given flows over days from
+        since up to until, omitting those with no total.
+        """
+        return cls._get_daily_totals([f.id for f in flows], scopes, since, until, using=using)
 
     @staticmethod
     def node_scope(node_uuid: str) -> str:

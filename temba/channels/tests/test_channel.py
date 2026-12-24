@@ -367,7 +367,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
     def test_activity(self):
         activity_url = reverse("channels.channel_activity", args=[self.tel_channel.uuid])
 
-        self.assertRequestDisallowed(activity_url, [None, self.agent, self.admin2])
+        self.assertRequestDisallowed(activity_url, [None, self.operator, self.admin2])
         self.assertReadFetch(activity_url, [self.editor, self.admin])
 
         self.tel_channel.created_on = datetime(2019, 6, 1, 0, 0, 0, 0, tzone.utc)
@@ -762,6 +762,14 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         self.create_channel_tally(self.facebook_channel, "text:failed", today - timedelta(days=3), 100)
         self.assertEqual((50, 1_000, yesterday, 0, 0), self.facebook_channel.get_recent_failures())
         self.facebook_channel.tallies.filter(scope__endswith=(today - timedelta(days=3)).isoformat()).delete()
+
+        # a message failed again after a resend is tallied again, so a day is never judged to fail more than it sent
+        resent = self.create_channel("NX", "Resent", "+12065551218", country="US", role=Channel.ROLE_SEND)
+        self.create_channel_tally(resent, "text:out", today - timedelta(days=2), 10)
+        self.create_channel_tally(resent, "text:failed", today - timedelta(days=2), 15)
+        self.create_channel_tally(resent, "text:out", yesterday, 10)
+        self.assertEqual((10, 20, today - timedelta(days=2), 0, 0), resent.get_recent_failures())
+        resent.tallies.all().delete()
         response = self.requestView(fb_read_url, self.admin)
 
         # the failures card covers the last 30 days, by day for its sparkline, leads to the logs, and is red from the
@@ -771,8 +779,14 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
             (30, 1_100, 130, "12%", "bad"),
             (failures["days"], failures["sent"], failures["failed"], failures["rate"], failures["tone"]),
         )
-        self.assertEqual([80.0, 5.0, 0], [failures["series"][-11], failures["series"][-2], failures["series"][-1]])
+        self.assertEqual([80.0, 5.0], [failures["series"][-11], failures["series"][-2]])
         self.assertContains(response, "130 of 1,100 sent")
+
+        # days which sent nothing have no rate, so carry on the one before rather than dipping to zero, and those
+        # before the first send take its rate
+        self.assertEqual([80.0] * 20, failures["series"][:20])
+        self.assertEqual([80.0] * 8, failures["series"][-10:-2])
+        self.assertEqual(5.0, failures["series"][-1])
         self.assertNotContains(response, "Messages · 30 days")  # which it takes the place of
         self.assertNotContains(response, "{#")  # template comments only span one line
 
@@ -790,6 +804,14 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
             (45, 100, 80, 45), (failures["days"], failures["sent"], failures["failed"], len(failures["series"]))
         )
         self.assertContains(response, "Failures · 45 days")
+
+        # a message failed again after a resend is tallied again, but a day never fails more than it sent
+        quiet.tallies.filter(scope__startswith="text:failed@").update(count=130)
+        response = self.requestView(reverse("channels.channel_read", args=[quiet.uuid]), self.admin)
+        failures = response.context["failures"]
+        self.assertEqual((100, 100, "100%"), (failures["sent"], failures["failed"], failures["rate"]))
+        self.assertEqual([100.0], list(set(failures["series"])))
+        self.assertContains(response, "100 of 100 sent")
 
         # nor does one older than its counts go back
         old = self.create_channel("NX", "Old", "+12065551214", country="US")
@@ -865,7 +887,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
     def test_syncs(self):
         syncs_url = reverse("channels.channel_syncs", args=[self.tel_channel.uuid])
 
-        self.assertRequestDisallowed(syncs_url, [None, self.agent, self.admin2])
+        self.assertRequestDisallowed(syncs_url, [None, self.operator, self.admin2])
 
         response = self.assertReadFetch(syncs_url, [self.editor, self.admin])
         self.assertEqual([], response.context["syncs"])
@@ -899,7 +921,7 @@ class ChannelTest(TembaTest, CRUDLTestMixin):
         wac = self.create_channel("WAC", "WhatsApp", "1234", config={"wa_waba_id": "1234"})
         templates_url = reverse("channels.channel_templates", args=[wac.uuid])
 
-        self.assertRequestDisallowed(templates_url, [None, self.agent, self.admin2])
+        self.assertRequestDisallowed(templates_url, [None, self.operator, self.admin2])
 
         self.create_template(
             "hello",

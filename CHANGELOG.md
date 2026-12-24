@@ -1,3 +1,105 @@
+## v26.3.293 (2026-12-24)
+ * Sync claimed Android channels after the claim is committed
+
+## v26.3.292 (2026-12-23)
+ * Reject malformed LLM translation requests before calling Mailroom
+ * Remove the active status for flow sessions
+ * Don't match deleted campaigns when importing
+ * Skip archived campaigns when scheduling imported events
+
+## v26.3.291 (2026-12-21)
+ * Add a suspended status for flow sessions
+
+## v26.3.290 (2026-12-17)
+ * Add Agent model for AI agents
+
+## v26.3.289 (2026-12-17)
+ * Limit the permissions of workflow tokens
+ * Pull CI images through mirror.gcr.io
+ * Update dependencies
+
+## v26.3.288 (2026-12-16)
+ * Validate Instagram account IDs before subscribing Page webhooks
+
+## v26.3.287 (2026-12-16)
+ * Add suspended_on to flow sessions
+
+## v26.3.286 (2026-12-15)
+ * Let channel types list other words the channel picker finds them by
+ * Tell flow editor users how many contacts start flow and send broadcast actions reach
+
+## v26.3.285 (2026-12-15)
+ * Add a christmas tree icon for Wrapped
+
+## v26.3.284 (2026-12-15)
+ * Let active sessions go on to wait in the session status trigger
+
+## v26.3.283 (2026-12-15)
+ * Validate everything in an app import up front and report every problem
+ * Drop ContactField.agent_access
+
+## v26.3.282 (2026-12-15)
+ * Add an active session status
+ * Show users why app imports fail instead of reporting invalid files as errors
+
+## v26.3.281 (2026-12-14)
+ * Drop msgs_broadcast.is_active
+
+## v26.3.280 (2026-12-14)
+ * Use deleted_on instead of is_active when reading broadcasts, including filtering a contact's scheduled broadcasts and counting scheduled broadcasts
+ * Remove is_active from the broadcast model
+
+## v26.3.279 (2026-12-14)
+ * Add deleted_on to broadcasts and set it on soft delete, including broadcasts deleted when resuming missed one-off schedules
+
+## v26.3.278 (2026-12-11)
+ * Backfill daily runs started flow tallies from the runs still in the database
+
+## v26.3.277 (2026-12-11)
+ * Speed up the Django test suite and CI by making the test harness do less per test and running tests with a worker per core
+ * Only reuse a login in requestView when a fresh one would choose the same org
+ * Speed up the components CI by measuring component coverage through instrumenting the source, and collect it on PRs again
+
+## v26.3.276 (2026-12-11)
+ * Read daily incoming message flow tallies only in their msgsin:date@ form
+ * Stop using ContactField.agent_access and delete the Agents auth group
+ * Fix the reason given for agent_access's default and test it
+
+## v26.3.275 (2026-12-10)
+ * Merge daily incoming message flow tallies into the msgsin:date@ form
+ * Rename Agent user role to Operator and add operator_access alongside agent_access
+ * Reject unknown roles in the users endpoint filter
+
+## v26.3.274 (2026-12-10)
+ * Clarify the help text on the email notification settings page
+ * Read daily incoming message flow tallies in both scope forms
+
+## v26.3.273 (2026-12-10)
+ * Validate broadcast IDs in the messages API
+ * Update Infobip setup instructions for the Messages API
+ * Only match UUIDs in the URLs of views found by UUID
+ * Fix failures card sparkline dipping on days with no sends and counting more failed than sent, and cap failures per day in channel health and the channel list's failing sparkline too
+
+## v26.3.272 (2026-12-10)
+ * Update dependencies
+
+## v26.3.271 (2026-12-09)
+ * Let users manage notification emails per workspace from their account settings
+
+## v26.3.270 (2026-12-09)
+ * Add a sparkline column type to content lists, leaving the cell empty for a value that isn't a series
+
+## v26.3.269 (2026-12-09)
+ * Drop Invitation.is_active and the status database default
+
+## v26.3.268 (2026-12-09)
+ * Add a status column type to content lists
+ * Add warn and off dots to dashboard rows
+
+## v26.3.267 (2026-12-09)
+ * Use a GitHub App token for CLA signatures
+ * Replace Invitation.is_active with a status and keep finished invitations for 30 days
+
 ## v26.3.266 (2026-12-08)
  * Let workspace admins require two-factor authentication
  * Restrict broadcast edits to scheduled broadcasts

@@ -19,7 +19,7 @@ from temba import mailroom
 from temba.channels.models import ChannelLog
 from temba.contacts.models import URN, ContactURN
 from temba.msgs.models import Msg
-from temba.orgs.models import Org, OrgRole
+from temba.orgs.models import Invitation, Org, OrgRole
 from temba.orgs.views.base import (
     BaseCreateModal,
     BaseDeleteModal,
@@ -42,6 +42,8 @@ from temba.utils.views.mixins import (
     ModalFormMixin,
     ScopedUpdateMixin,
     SpaMixin,
+    UUIDObjectMixin,
+    uuid_param,
 )
 
 from .forms import ShortcutForm, TeamForm, TopicForm
@@ -208,7 +210,7 @@ class TeamCRUDL(SmartCRUDL):
         def get_context_data(self, **kwargs):
             context = super().get_context_data(**kwargs)
             context["has_agents"] = self.object.get_users().exists()
-            context["has_invitations"] = self.object.invitations.filter(is_active=True).exists()
+            context["has_invitations"] = self.object.invitations.filter(status=Invitation.STATUS_PENDING).exists()
             return context
 
     class List(RequireFeatureMixin, SpaMixin, ContextMenuMixin, BaseListView):
@@ -236,14 +238,14 @@ class TeamCRUDL(SmartCRUDL):
 
 class TeamScopedMixin:
     """
-    Mixin for analytics views which agent users see scoped to their team. Other users, including members of the
+    Mixin for analytics views which operator users see scoped to their team. Other users, including members of the
     workspace's admin groups, see the whole workspace.
     """
 
     @cached_property
     def team(self):
         membership = self.request.org.get_membership(self.request.user)
-        return membership.team if membership else None  # only agent memberships have a team
+        return membership.team if membership else None  # only operator memberships have a team
 
 
 class TicketCRUDL(SmartCRUDL):
@@ -382,7 +384,7 @@ class TicketCRUDL(SmartCRUDL):
         @classmethod
         def derive_url_pattern(cls, path, action):
             folders = "|".join(TicketFolder.all().keys())
-            return rf"^ticket/((?P<folder>{folders}|{UUID_REGEX.pattern})/((?P<uuid>[a-z0-9\-]+)/)?)?$"
+            return rf"^ticket/((?P<folder>{folders}|{UUID_REGEX.pattern})/({uuid_param()}/)?)?$"
 
         def derive_menu_path(self):
             folder, ticket, in_page = self.tickets_path
@@ -407,8 +409,8 @@ class TicketCRUDL(SmartCRUDL):
             if not folder:
                 raise Http404()
 
-            # is the request for a specific ticket? (a malformed uuid is treated as not found)
-            if (uuid := self.kwargs.get("uuid")) and is_uuid(uuid):
+            # is the request for a specific ticket?
+            if uuid := self.kwargs.get("uuid"):
                 # is the ticket in the first page of the current folder, in the order the user will see it?
                 first_page_qs = folder.get_queryset(org, user, ordered=True, oldest_first=self.oldest_first)
 
@@ -489,7 +491,7 @@ class TicketCRUDL(SmartCRUDL):
             list_url = reverse("tickets.ticket_folder", kwargs={"folder": folder.slug})
             context["list_url"] = f"{list_url}?assignee={assignee_uuid}" if "assignee_uuid" in context else list_url
 
-            # pass agent permission flags to template
+            # pass operator permission flags to template
             membership = self.request.org.get_membership(self.request.user)
             context["user_role"] = membership.role_code if membership else OrgRole.ADMINISTRATOR.code
             context["can_assign"] = membership.can_assign if membership else True
@@ -540,7 +542,7 @@ class TicketCRUDL(SmartCRUDL):
         @classmethod
         def derive_url_pattern(cls, path, action):
             folders = "|".join(TicketFolder.all().keys())
-            return rf"^{path}/{action}/(?P<folder>{folders}|{UUID_REGEX.pattern})/((?P<uuid>[a-z0-9\-]+))?$"
+            return rf"^{path}/{action}/(?P<folder>{folders}|{UUID_REGEX.pattern})/({uuid_param()})?$"
 
         @cached_property
         def folder(self) -> TicketFolder:
@@ -620,9 +622,6 @@ class TicketCRUDL(SmartCRUDL):
 
             # request for a specific ticket
             if uuid:
-                if not is_uuid(uuid):  # malformed uuid can't match anything
-                    return []
-
                 return list(self._get_queryset(ordered=True).filter(uuid=uuid))
 
             # a refresh of tickets the client heard had changed - those that still belong in this folder, so the
@@ -825,7 +824,7 @@ class TicketCRUDL(SmartCRUDL):
         """
         Searches message text across the tickets in this org. Only available to users who can access all of the org's
         topics - the search backend can't yet scope matches by topic, so rather than post-filter its capped results
-        (which could silently return nothing for a restricted user), topic-restricted agents don't get search at all.
+        (which could silently return nothing for a restricted user), topic-restricted operators don't get search at all.
         """
 
         permission = "tickets.ticket_list"
@@ -867,7 +866,9 @@ class TicketCRUDL(SmartCRUDL):
 
             return JsonResponse({"results": results})
 
-    class Update(ComponentFormMixin, ModalFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView):
+    class Update(
+        UUIDObjectMixin, ComponentFormMixin, ModalFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView
+    ):
         class Form(forms.ModelForm):
             def __init__(self, **kwargs):
                 super().__init__(**kwargs)
@@ -882,11 +883,12 @@ class TicketCRUDL(SmartCRUDL):
 
         form_class = Form
         fields = ("topic",)
-        slug_url_kwarg = "uuid"
         success_url = "hide"
         submit_button_name = _("Save")
 
-    class Note(ModalFormMixin, ComponentFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView):
+    class Note(
+        UUIDObjectMixin, ModalFormMixin, ComponentFormMixin, OrgObjPermsMixin, ScopedUpdateMixin, SmartUpdateView
+    ):
         """
         Creates a note for this contact
         """
@@ -906,7 +908,6 @@ class TicketCRUDL(SmartCRUDL):
         form_class = Form
         fields = ("note",)
         success_url = "hide"
-        slug_url_kwarg = "uuid"
         submit_button_name = _("Add Note")
 
         def form_valid(self, form):
@@ -924,7 +925,7 @@ class TicketCRUDL(SmartCRUDL):
         def get_opened_chart(self, org, since, until) -> tuple:
             topics_by_id = {t.id: t.name for t in org.topics.filter(deleted_on=None)}
 
-            # agents on a topic-limited team only see openings in their team's topics
+            # operators on a topic-limited team only see openings in their team's topics
             if self.team and not self.team.all_topics:
                 topic_ids = list(self.team.topics.values_list("id", flat=True))
             else:
@@ -980,7 +981,7 @@ class TicketCRUDL(SmartCRUDL):
             return [d.strftime("%Y-%m-%d") for d in labels], [{"label": _("Response Time"), "data": data}]
 
         def get_replies_chart(self, org, since, until) -> tuple:
-            # agents only see replies from their own team
+            # operators only see replies from their own team
             if self.team:
                 counts = get_daily_tallies(org, {f"teamreplies:{self.team.id}": None}, since, until, using="readonly")
                 labels = sorted(day for day, _key in counts.keys())
@@ -1030,7 +1031,7 @@ class TicketCRUDL(SmartCRUDL):
             org = self.request.org
             since, until = self.get_chart_period()
 
-            # agents only see responders who are on their own team
+            # operators only see responders who are on their own team
             users = org.users.all()
             if self.team:
                 users = users.filter(orgmembership__org=org, orgmembership__team=self.team)

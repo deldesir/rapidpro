@@ -148,6 +148,14 @@ msgstr "Archivo de ejecución"
 msgid "Message Archives"
 msgstr "Archivo de mensajes"
 
+#, python-format
+msgid "Campaign \"%(name)s\" has an invalid %(attr)s."
+msgstr "La campaña \"%(name)s\" tiene un valor no válido para %(attr)s."
+
+#, python-format
+msgid "Campaign \"%(name)s\" has an event for flow \"%(flow)s\" which isn't in this file or workspace."
+msgstr "La campaña \"%(name)s\" tiene un evento para el flujo \"%(flow)s\", que no está en este archivo ni en el workspace."
+
 msgid "Campaign"
 msgstr "Campaña"
 
@@ -977,14 +985,8 @@ msgstr "Hash del canal"
 msgid "%(link)s is a global communications platform with direct connections to mobile networks around the world. Connect a number you have with Infobip to send and receive SMS, and MMS where your number supports it."
 msgstr "%(link)s es una plataforma de comunicaciones global con conexiones directas a redes móviles de todo el mundo. Conecte un número que tenga con Infobip para enviar y recibir SMS, y MMS si su número lo admite."
 
-msgid "To finish configuring this channel, you'll need to set the following callback URLs on the Infobip website under your account."
-msgstr "Para terminar de configurar este canal, deberá establecer las siguientes URL de callback en el sitio web de Infobip, en su cuenta."
-
-msgid "This endpoint should be called with a POST by Infobip when new messages are received to your number. You can set the receive URL on your Infobip account in the customer portal."
-msgstr "Infobip debe llamar a este endpoint con un POST cuando se reciban nuevos mensajes en su número. Puede establecer la URL de recepción en su cuenta de Infobip desde el portal de clientes."
-
-msgid "This endpoint should be called with a POST by Infobip when a message has been to the final recipient. (delivery reports) The callback webhook will be sent with the outgoing message, but you can set the delivery callback URL on your Infobip account in the customer portal."
-msgstr "Infobip debe llamar a este endpoint con un POST cuando un mensaje haya llegado al destinatario final (informes de entrega). El webhook de callback se enviará junto con el mensaje saliente, pero puede establecer la URL de callback de entrega en su cuenta de Infobip desde el portal de clientes."
+msgid "To finish configuring this channel, you'll need to set up webhooks on your Infobip account so that it sends this channel the messages your number receives, and reports on the messages it sends."
+msgstr "Para terminar de configurar este canal, deberá configurar webhooks en su cuenta de Infobip para que envíe a este canal los mensajes que recibe su número e informe sobre los mensajes que envía."
 
 msgid "Base URL"
 msgstr "URL base"
@@ -1001,6 +1003,9 @@ msgstr "Los contactos pueden escribir a su empresa en %(link)s desde su perfil, 
 
 msgid "Reconnect Business Account"
 msgstr "Volver a conectar la cuenta de empresa"
+
+msgid "We couldn't find an Instagram account for this Facebook Page. Check that the account is linked to the Page and that you've granted access, then try again."
+msgstr "No encontramos una cuenta de Instagram para esta página de Facebook. Comprueba que la cuenta esté vinculada a la página y que hayas concedido acceso. Luego vuelve a intentarlo."
 
 msgid "Sorry your Instagram channel could not be connected. Please try again"
 msgstr "Lo sentimos, no se pudo conectar su canal de Instagram. Vuelva a intentarlo"
@@ -1478,9 +1483,6 @@ msgstr "No se pueden registrar los webhooks: %(resp)s"
 msgid "Unable to remove webhooks: %(resp)s"
 msgstr "No se pueden eliminar los webhooks: %(resp)s"
 
-msgid "Created in the Turn.io settings under API & Webhooks, with an expiry date after which the channel stops working."
-msgstr "Creado en la configuración de Turn.io en API & Webhooks, con una fecha de vencimiento tras la cual el canal deja de funcionar."
-
 msgid "Access Token"
 msgstr "Token de Acceso"
 
@@ -1493,14 +1495,11 @@ msgstr "Namespace"
 msgid "The namespace of your WhatsApp templates."
 msgstr "El espacio de nombres de sus plantillas de WhatsApp."
 
-msgid "Unable to access Turn.io with this token."
-msgstr "No se pudo acceder a Turn.io con este token."
+msgid "Unable to check WhatsApp enterprise account, please check username and password"
+msgstr "No se puede verificar la cuenta empresarial de WhatsApp, verifique el nombre de usuario y la contraseña"
 
 msgid "Unable to access Messages templates from turn.io"
 msgstr "No se pudo acceder a las plantillas de mensajes de turn.io"
-
-msgid "Replaces the token the channel is using, which is kept if this is blank."
-msgstr "Reemplaza el token que usa el canal, que se conserva si esto queda en blanco."
 
 #, python-format
 msgid "%(link)s offers phone numbers in many countries, and a number from your Twilio account can handle both SMS and voice calls, so contacts can text it or call it and be answered by your flows. Where the number supports it, messages can include photos and other media."
@@ -2077,6 +2076,14 @@ msgstr "Oculto"
 msgid "View"
 msgstr "Ver"
 
+#, python-format
+msgid "Field \"%(key)s\" has an invalid %(attr)s."
+msgstr "El campo \"%(key)s\" tiene un valor no válido para %(attr)s."
+
+#, python-format
+msgid "Field \"%(key)s\" can't change type because it is used by campaigns."
+msgstr "El campo \"%(key)s\" no puede cambiar de tipo porque se usa en campañas."
+
 msgid "Initializing"
 msgstr "Inicializando"
 
@@ -2085,6 +2092,14 @@ msgstr "Evaluar"
 
 msgid "Invalid"
 msgstr "No válido"
+
+#, python-format
+msgid "Group \"%(name)s\" has an invalid %(attr)s."
+msgstr "El grupo \"%(name)s\" tiene un valor no válido para %(attr)s."
+
+#, python-format
+msgid "Group \"%(name)s\" has an invalid query: %(error)s"
+msgstr "El grupo \"%(name)s\" tiene una consulta no válida: %(error)s"
 
 msgid "Contacts"
 msgstr "Contactos"
@@ -2225,11 +2240,11 @@ msgstr "No se puede cambiar el tipo de un campo que está utilizando un grupo in
 msgid "Data Type"
 msgstr "Tipo de Datos"
 
-msgid "Agent Access"
-msgstr "Acceso de agentes"
+msgid "Operator Access"
+msgstr "Acceso de operadores"
 
-msgid "Whether agents can see or edit this field."
-msgstr "Si los agentes pueden ver o editar este campo."
+msgid "Whether operators can see or edit this field."
+msgstr "Si los operadores pueden ver o editar este campo."
 
 msgid "Update"
 msgstr "Actualizar"
@@ -2348,6 +2363,14 @@ msgstr "Después de 3 minutos"
 
 msgid "After 4 minutes"
 msgstr "Después de 4 minutos"
+
+#, python-format
+msgid "Flow \"%(name)s\" is invalid: %(error)s"
+msgstr "El flujo \"%(name)s\" no es válido: %(error)s"
+
+#, python-format
+msgid "Flow \"%(name)s\" has an invalid %(attr)s."
+msgstr "El flujo \"%(name)s\" tiene un valor no válido para %(attr)s."
 
 msgid "Flow"
 msgstr "Flujo"
@@ -3071,11 +3094,11 @@ msgstr "Administradores"
 msgid "Editors"
 msgstr "Editores"
 
-msgid "Agent"
-msgstr "Agente"
+msgid "Operator"
+msgstr "Operador"
 
-msgid "Agents"
-msgstr "Agentes"
+msgid "Operators"
+msgstr "Operadores"
 
 msgid "Case insensitive (e.g. A = a)"
 msgstr "No distingue mayúsculas de minúsculas (p. ej. A = a)"
@@ -3103,6 +3126,9 @@ msgstr "Prometheus"
 
 msgid "Shared Channels"
 msgstr "Canales compartidos"
+
+msgid "Agents"
+msgstr "Agentes"
 
 msgid "Unrestricted Webhooks"
 msgstr "Webhooks sin restricciones"
@@ -3145,6 +3171,29 @@ msgstr "Este slug no está disponible"
 
 msgid "Whether this organization anonymizes the phone numbers of contacts within it"
 msgstr "Si esta organización anonimiza los números de teléfonos de sus contactos "
+
+msgid "This file is not a valid flow definition file."
+msgstr "Este archivo no es un archivo de definición de flujo válido."
+
+msgid "This file is no longer valid. Please export a new version and try again."
+msgstr "Este archivo ya no es válido. Exporte una nueva versión y vuelva a intentarlo."
+
+msgid "This file is from a newer version and can't be imported."
+msgstr "Este archivo es de una versión más reciente y no se puede importar."
+
+#, python-format
+msgid "The \"%(section)s\" section of this file is invalid."
+msgstr "La sección \"%(section)s\" de este archivo no es válida."
+
+#, python-format
+msgid "This file contains an invalid flow: %(error)s"
+msgstr "Este archivo contiene un flujo no válido: %(error)s"
+
+msgid "Accepted"
+msgstr "Aceptada"
+
+msgid "Revoked"
+msgstr "Revocada"
 
 #, python-format
 msgid "[%(name)s] Invitation to join workspace"
@@ -3259,6 +3308,9 @@ msgstr "Idioma del sitio web"
 msgid "Your profile has been updated successfully."
 msgstr "Su perfil se ha actualizado correctamente."
 
+msgid "Notifications"
+msgstr "Notificaciones"
+
 msgid "Your invitation link is invalid. Please contact your workspace administrator."
 msgstr "Su enlace de invitación no es válido. Comuníquese con el administrador de su workspace."
 
@@ -3300,9 +3352,6 @@ msgstr "Tickets"
 
 msgid "Knowledge Base"
 msgstr "Base de conocimiento"
-
-msgid "Notifications"
-msgstr "Notificaciones"
 
 msgid "Settings"
 msgstr "Configuraciones"
@@ -3415,12 +3464,6 @@ msgstr "El usuario ya es miembro de este workspace."
 
 msgid "User has already been invited to this workspace."
 msgstr "El usuario ya ha sido invitado a este workspace."
-
-msgid "This file is not a valid flow definition file."
-msgstr "Este archivo no es un archivo de definición de flujo válido."
-
-msgid "This file is no longer valid. Please export a new version and try again."
-msgstr "Este archivo ya no es válido. Exporte una nueva versión y vuelva a intentarlo."
 
 msgid "This file contains flows with a version that is too new."
 msgstr "Este archivo contiene flujos con una versión demasiado reciente."
@@ -3685,10 +3728,6 @@ msgstr "Tiempo de respuesta"
 msgid "No Team"
 msgstr "Sin equipo"
 
-#, python-format
-msgid "Field '%(field)s' is required."
-msgstr "El campo '%(field)s' es obligatorio."
-
 msgid "Message contains only the keyword"
 msgstr "El mensaje contiene solo la palabra clave"
 
@@ -3696,8 +3735,12 @@ msgid "Message starts with the keyword"
 msgstr "El mensaje comienza con la palabra clave"
 
 #, python-format
-msgid "%(type)s is not a valid trigger type"
-msgstr "%(type)s no es un tipo de activador válido"
+msgid "Trigger for flow \"%(flow)s\" has an invalid %(attr)s."
+msgstr "El activador del flujo \"%(flow)s\" tiene un valor no válido para %(attr)s."
+
+#, python-format
+msgid "Trigger for flow \"%(flow)s\" can't be imported because the flow isn't in this file or workspace."
+msgstr "El activador del flujo \"%(flow)s\" no se puede importar porque el flujo no está en este archivo ni en el workspace."
 
 msgid "This workspace has reached its limit of triggers."
 msgstr "Este workspace ha alcanzado su límite de activadores."
@@ -3719,10 +3762,6 @@ msgstr "Solo incluye mensajes de este canal."
 
 msgid "Keyword"
 msgstr "Palabra clave"
-
-#, python-format
-msgid "%(keyword)s is not a valid keyword"
-msgstr "%(keyword)s no es una palabra clave válida"
 
 msgid "Catch All"
 msgstr "Cachar todo"
@@ -4675,6 +4714,27 @@ msgstr "Para comenzar, necesitará su número junto con su hash de canal y su no
 msgid "To get started, you'll need your number along with an API key and your account's base URL, both of which are on the API keys page of the Infobip web interface."
 msgstr "Para comenzar, necesitará su número junto con una clave de API y la URL base de su cuenta, que están en la página de claves de API de la interfaz web de Infobip."
 
+msgid "Add a security setting"
+msgstr "Agregue una configuración de seguridad"
+
+msgid "Webhooks for this channel must be signed, so it can check that they come from Infobip. Under Subscriptions management in the Infobip web interface, add a security setting with <code>HMAC</code> authentication, the <code>SHA-256</code> algorithm and this secret."
+msgstr "Los webhooks de este canal deben estar firmados para que pueda comprobar que provienen de Infobip. En Subscriptions management de la interfaz web de Infobip, agregue una configuración de seguridad con autenticación <code>HMAC</code>, el algoritmo <code>SHA-256</code> y este secreto."
+
+msgid "Receive messages"
+msgstr "Reciba mensajes"
+
+msgid "Add a notification profile with this URL and the security setting above. Then add a subscription for your number that sends inbound messages on the <code>SMS</code> and <code>MMS</code> channels to that profile."
+msgstr "Agregue un perfil de notificación con esta URL y la configuración de seguridad anterior. Luego agregue una suscripción para su número que envíe a ese perfil los mensajes entrantes de los canales <code>SMS</code> y <code>MMS</code>."
+
+msgid "Under Subscriptions management in the Infobip web interface, add a notification profile with this URL. Then add a subscription for your number that sends inbound messages on the <code>SMS</code> and <code>MMS</code> channels to that profile."
+msgstr "En Subscriptions management de la interfaz web de Infobip, agregue un perfil de notificación con esta URL. Luego agregue una suscripción para su número que envíe a ese perfil los mensajes entrantes de los canales <code>SMS</code> y <code>MMS</code>."
+
+msgid "Sign delivery reports"
+msgstr "Firme los informes de entrega"
+
+msgid "Each message sent asks Infobip to report its delivery to the same URL, but Infobip only signs those reports if a notification profile with exactly that URL exists on its own. Add a second notification profile with the URL and security setting above, and don't add it to any subscription."
+msgstr "Cada mensaje enviado le pide a Infobip que informe su entrega a la misma URL, pero Infobip solo firma esos informes si existe por sí solo un perfil de notificación con exactamente esa URL. Agregue un segundo perfil de notificación con la URL y la configuración de seguridad anteriores, y no lo agregue a ninguna suscripción."
+
 msgid "To get started, you'll need an Instagram professional account that's connected to a Facebook Page you manage, with access to its messages allowed."
 msgstr "Para comenzar, necesitará una cuenta profesional de Instagram conectada a una página de Facebook que administre, con el acceso a sus mensajes permitido."
 
@@ -4810,21 +4870,8 @@ msgstr "Puede conectar rápidamente los números de TextIt WhatsApp ingresando l
 msgid "To get started, you'll need your number and Commio account ID, along with your Commio username and an API token, which you can create under API, Tokens in the Commio customer portal."
 msgstr "Para comenzar, necesitará su número y el ID de su cuenta de Commio, junto con su nombre de usuario de Commio y un token de API, que puede crear en API, Tokens en el portal de clientes de Commio."
 
-msgid "To get started, you'll need your WhatsApp number along with its access token and namespace, and an API token created in Turn.io:"
-msgstr "Para comenzar, necesitará su número de WhatsApp junto con su token de acceso y namespace, y un token API creado en Turn.io:"
-
-msgid "In Turn.io, open Settings &gt; API &amp; Webhooks."
-msgstr "En Turn.io, abra Settings &gt; API &amp; Webhooks."
-
-msgid "Click Create a Token."
-msgstr "Haga clic en Create a Token."
-
-msgid "Give the token a name and an expiration date, then copy it into the form below."
-msgstr "Asigne al token un nombre y una fecha de vencimiento, y luego cópielo en el formulario de abajo."
-
-#, python-format
-msgid "See Turn.io's %(link)sauthentication documentation%(endlink)s for more about API tokens."
-msgstr "Consulte la %(link)sdocumentación de autenticación%(endlink)s de Turn.io para saber más sobre los tokens API."
+msgid "To get started, you'll need your WhatsApp number along with its username, password, access token and namespace, all of which are under Settings &gt; API &amp; Webhooks in Turn."
+msgstr "Para comenzar, necesitará su número de WhatsApp junto con su nombre de usuario, contraseña, token de acceso y namespace, todos disponibles en Settings &gt; API &amp; Webhooks en Turn."
 
 msgid "To get started, pick a number that's already on your Twilio account, or search for a new one to buy. Buying a number charges your Twilio account."
 msgstr "Para comenzar, elija un número que ya esté en su cuenta de Twilio o busque uno nuevo para comprar. Comprar un número genera un cargo en su cuenta de Twilio."
@@ -5313,8 +5360,8 @@ msgstr "Eliminar atajo"
 msgid "No shortcuts"
 msgstr "Sin atajos"
 
-msgid "Canned responses that agents can use to quickly reply to tickets."
-msgstr "Respuestas predefinidas que los agentes pueden utilizar para responder rápidamente a los tickets."
+msgid "Canned responses that users can use to quickly reply to tickets."
+msgstr "Respuestas predefinidas que los usuarios pueden utilizar para responder rápidamente a los tickets."
 
 msgid "Servicing"
 msgstr "Dando servicio"
@@ -5693,6 +5740,10 @@ msgstr "Suscripción cancelada"
 msgid "You'll no longer get notification emails for the %(org)s workspace. You'll still see notifications when you log in."
 msgstr "Ya no recibirá correos de notificación del workspace %(org)s. Seguirá viendo las notificaciones cuando inicie sesión."
 
+#, python-format
+msgid "To turn them back on, go to <a href=\"%(url)s\">your notification settings</a>."
+msgstr "Para volver a activarlos, vaya a <a href=\"%(url)s\">su configuración de notificaciones</a>."
+
 msgid "Unsubscribe from notification emails"
 msgstr "Cancelar la suscripción a los correos de notificación"
 
@@ -5790,8 +5841,8 @@ msgid "Cancel Invitation"
 msgstr "Cancelar invitación"
 
 #, python-format
-msgid "These are pending invitations to join your workspace. Invitations expire after %(days)s days."
-msgstr "Estas son invitaciones pendientes para unirse a su workspace. Las invitaciones caducan después de %(days)s días."
+msgid "These are invitations to join your workspace. Pending invitations expire after %(days)s days, and are removed from this list %(retain)s days after being accepted, revoked or expiring."
+msgstr "Estas son invitaciones para unirse a su workspace. Las invitaciones pendientes caducan después de %(days)s días y se eliminan de esta lista %(retain)s días después de ser aceptadas, revocadas o caducar."
 
 msgid "Sent On"
 msgstr "Enviado el"
@@ -5945,6 +5996,9 @@ msgstr "A punto de comenzar..."
 msgid "In progress..."
 msgstr "En curso..."
 
+msgid "This file couldn't be imported."
+msgstr "No se pudo importar este archivo."
+
 msgid "An error happened, please try again."
 msgstr "Se produjo un error, vuelva a intentarlo."
 
@@ -5966,6 +6020,24 @@ msgstr "2FA"
 
 msgid "No users"
 msgstr "Sin usuarios"
+
+msgid "Email Notifications"
+msgstr "Notificaciones por correo electrónico"
+
+msgid "Notification emails aren't sent until your email address is verified."
+msgstr "Los correos electrónicos de notificación no se envían hasta que se verifique su dirección de correo electrónico."
+
+msgid "Verify Email"
+msgstr "Verificar correo electrónico"
+
+msgid "Choose which workspaces you get notification emails for. You'll still see all notifications when you log in, but emails about problems that put a workspace at risk, such as suspension, are always sent."
+msgstr "Elija de qué espacios de trabajo recibe notificaciones por correo electrónico. Seguirá viendo todas las notificaciones al iniciar sesión, pero los correos electrónicos sobre problemas que ponen en riesgo un espacio de trabajo, como una suspensión, siempre se envían."
+
+msgid "The change couldn't be saved. Please try again."
+msgstr "No se pudo guardar el cambio. Inténtelo de nuevo."
+
+msgid "You aren't a member of any workspaces."
+msgstr "No es miembro de ningún espacio de trabajo."
 
 #, python-format
 msgid "To use an Android phone with your %(brand)s workspace to send messages you need to download the %(brand)s relayer app"
@@ -6219,8 +6291,8 @@ msgid "You are about to delete the shortcut <b>%(object)s</b>. There is no way t
 msgstr "Está a punto de eliminar el atajo <b>%(object)s</b>. No hay forma de deshacer esto. ¿Está seguro?"
 
 #, python-format
-msgid "Sorry, the <b>%(object)s</b> team can't be deleted while it still has agents. Move the agents to another team first and then try again."
-msgstr "Lo sentimos, el equipo <b>%(object)s</b> no se puede eliminar mientras siga teniendo agentes. Mueva primero los agentes a otro equipo y vuelva a intentarlo."
+msgid "Sorry, the <b>%(object)s</b> team can't be deleted while it still has operators. Move the operators to another team first and then try again."
+msgstr "Lo sentimos, el equipo <b>%(object)s</b> no se puede eliminar mientras siga teniendo operadores. Mueva primero los operadores a otro equipo y vuelva a intentarlo."
 
 #, python-format
 msgid "Sorry, the <b>%(object)s</b> team can't be deleted while it still has pending invitations. Cancel the invitations and then try again."
@@ -6233,8 +6305,8 @@ msgstr "Está a punto de eliminar el equipo <b>%(object)s</b>. No hay forma de d
 msgid "Ticket search is not currently supported for teams that are restricted to specific topics."
 msgstr "La búsqueda de tickets no está disponible actualmente para los equipos restringidos a temas específicos."
 
-msgid "Agent users can be organized into teams to restrict which ticket topics they can access."
-msgstr "Los usuarios agentes se pueden organizar en equipos para restringir a qué temas de tickets pueden acceder."
+msgid "Operator users can be organized into teams to restrict which ticket topics they can access."
+msgstr "Los usuarios operadores se pueden organizar en equipos para restringir a qué temas de tickets pueden acceder."
 
 msgid "No teams"
 msgstr "Sin equipos"
@@ -6272,8 +6344,8 @@ msgstr "Está todo al día"
 msgid "No tickets"
 msgstr "No hay tickets"
 
-msgid "All agents"
-msgstr "Todos los agentes"
+msgid "All users"
+msgstr "Todos los usuarios"
 
 msgid "Oldest"
 msgstr "Más antiguos"
@@ -6290,8 +6362,8 @@ msgstr "No hay tickets aquí esperando su respuesta. Los nuevos aparecerán aqu�
 msgid "No tickets yet"
 msgstr "Aún no hay tickets"
 
-msgid "When a conversation needs more than a flow can handle, use the Open Ticket action to hand it over to an agent. Tickets show up here, ready to be picked up and answered."
-msgstr "Cuando una conversación necesite más de lo que un flujo puede ofrecer, use la acción Abrir Ticket para transferirla a un agente. Los tickets aparecen aquí, listos para ser asignados y respondidos."
+msgid "When a conversation needs more than a flow can handle, use the Open Ticket action to hand it over to a person. Tickets show up here, ready to be picked up and answered."
+msgstr "Cuando una conversación necesite más de lo que un flujo puede ofrecer, use la acción Abrir Ticket para transferirla a una persona. Los tickets aparecen aquí, listos para ser asignados y respondidos."
 
 #, python-format
 msgid "Sorry, the <b>%(object)s</b> topic can't be deleted while it still has tickets. Move the tickets to another topic first and then try again."

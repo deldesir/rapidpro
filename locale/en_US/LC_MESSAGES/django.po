@@ -142,6 +142,14 @@ msgstr ""
 msgid "Message Archives"
 msgstr ""
 
+#, python-format
+msgid "Campaign \"%(name)s\" has an invalid %(attr)s."
+msgstr ""
+
+#, python-format
+msgid "Campaign \"%(name)s\" has an event for flow \"%(flow)s\" which isn't in this file or workspace."
+msgstr ""
+
 msgid "Campaign"
 msgstr ""
 
@@ -963,13 +971,7 @@ msgstr ""
 msgid "%(link)s is a global communications platform with direct connections to mobile networks around the world. Connect a number you have with Infobip to send and receive SMS, and MMS where your number supports it."
 msgstr ""
 
-msgid "To finish configuring this channel, you'll need to set the following callback URLs on the Infobip website under your account."
-msgstr ""
-
-msgid "This endpoint should be called with a POST by Infobip when new messages are received to your number. You can set the receive URL on your Infobip account in the customer portal."
-msgstr ""
-
-msgid "This endpoint should be called with a POST by Infobip when a message has been to the final recipient. (delivery reports) The callback webhook will be sent with the outgoing message, but you can set the delivery callback URL on your Infobip account in the customer portal."
+msgid "To finish configuring this channel, you'll need to set up webhooks on your Infobip account so that it sends this channel the messages your number receives, and reports on the messages it sends."
 msgstr ""
 
 msgid "Base URL"
@@ -986,6 +988,9 @@ msgid "Contacts can message your business on %(link)s from its profile, posts an
 msgstr ""
 
 msgid "Reconnect Business Account"
+msgstr ""
+
+msgid "We couldn't find an Instagram account for this Facebook Page. Check that the account is linked to the Page and that you've granted access, then try again."
 msgstr ""
 
 msgid "Sorry your Instagram channel could not be connected. Please try again"
@@ -1464,9 +1469,6 @@ msgstr ""
 msgid "Unable to remove webhooks: %(resp)s"
 msgstr ""
 
-msgid "Created in the Turn.io settings under API & Webhooks, with an expiry date after which the channel stops working."
-msgstr ""
-
 msgid "Access Token"
 msgstr ""
 
@@ -1479,13 +1481,10 @@ msgstr ""
 msgid "The namespace of your WhatsApp templates."
 msgstr ""
 
-msgid "Unable to access Turn.io with this token."
+msgid "Unable to check WhatsApp enterprise account, please check username and password"
 msgstr ""
 
 msgid "Unable to access Messages templates from turn.io"
-msgstr ""
-
-msgid "Replaces the token the channel is using, which is kept if this is blank."
 msgstr ""
 
 #, python-format
@@ -2054,6 +2053,14 @@ msgstr ""
 msgid "View"
 msgstr ""
 
+#, python-format
+msgid "Field \"%(key)s\" has an invalid %(attr)s."
+msgstr ""
+
+#, python-format
+msgid "Field \"%(key)s\" can't change type because it is used by campaigns."
+msgstr ""
+
 msgid "Initializing"
 msgstr ""
 
@@ -2061,6 +2068,14 @@ msgid "Evaluating"
 msgstr ""
 
 msgid "Invalid"
+msgstr ""
+
+#, python-format
+msgid "Group \"%(name)s\" has an invalid %(attr)s."
+msgstr ""
+
+#, python-format
+msgid "Group \"%(name)s\" has an invalid query: %(error)s"
 msgstr ""
 
 msgid "Contacts"
@@ -2202,10 +2217,10 @@ msgstr ""
 msgid "Data Type"
 msgstr ""
 
-msgid "Agent Access"
+msgid "Operator Access"
 msgstr ""
 
-msgid "Whether agents can see or edit this field."
+msgid "Whether operators can see or edit this field."
 msgstr ""
 
 msgid "Update"
@@ -2324,6 +2339,14 @@ msgid "After 3 minutes"
 msgstr ""
 
 msgid "After 4 minutes"
+msgstr ""
+
+#, python-format
+msgid "Flow \"%(name)s\" is invalid: %(error)s"
+msgstr ""
+
+#, python-format
+msgid "Flow \"%(name)s\" has an invalid %(attr)s."
 msgstr ""
 
 msgid "Flow"
@@ -3048,10 +3071,10 @@ msgstr ""
 msgid "Editors"
 msgstr ""
 
-msgid "Agent"
+msgid "Operator"
 msgstr ""
 
-msgid "Agents"
+msgid "Operators"
 msgstr ""
 
 msgid "Case insensitive (e.g. A = a)"
@@ -3079,6 +3102,9 @@ msgid "Prometheus"
 msgstr ""
 
 msgid "Shared Channels"
+msgstr ""
+
+msgid "Agents"
 msgstr ""
 
 msgid "Unrestricted Webhooks"
@@ -3121,6 +3147,29 @@ msgid "This slug is not available"
 msgstr ""
 
 msgid "Whether this organization anonymizes the phone numbers of contacts within it"
+msgstr ""
+
+msgid "This file is not a valid flow definition file."
+msgstr ""
+
+msgid "This file is no longer valid. Please export a new version and try again."
+msgstr ""
+
+msgid "This file is from a newer version and can't be imported."
+msgstr ""
+
+#, python-format
+msgid "The \"%(section)s\" section of this file is invalid."
+msgstr ""
+
+#, python-format
+msgid "This file contains an invalid flow: %(error)s"
+msgstr ""
+
+msgid "Accepted"
+msgstr ""
+
+msgid "Revoked"
 msgstr ""
 
 #, python-format
@@ -3236,6 +3285,9 @@ msgstr ""
 msgid "Your profile has been updated successfully."
 msgstr ""
 
+msgid "Notifications"
+msgstr ""
+
 msgid "Your invitation link is invalid. Please contact your workspace administrator."
 msgstr ""
 
@@ -3276,9 +3328,6 @@ msgid "Tickets"
 msgstr ""
 
 msgid "Knowledge Base"
-msgstr ""
-
-msgid "Notifications"
 msgstr ""
 
 msgid "Settings"
@@ -3390,12 +3439,6 @@ msgid "User is already a member of this workspace."
 msgstr ""
 
 msgid "User has already been invited to this workspace."
-msgstr ""
-
-msgid "This file is not a valid flow definition file."
-msgstr ""
-
-msgid "This file is no longer valid. Please export a new version and try again."
 msgstr ""
 
 msgid "This file contains flows with a version that is too new."
@@ -3660,10 +3703,6 @@ msgstr ""
 msgid "No Team"
 msgstr ""
 
-#, python-format
-msgid "Field '%(field)s' is required."
-msgstr ""
-
 msgid "Message contains only the keyword"
 msgstr ""
 
@@ -3671,7 +3710,11 @@ msgid "Message starts with the keyword"
 msgstr ""
 
 #, python-format
-msgid "%(type)s is not a valid trigger type"
+msgid "Trigger for flow \"%(flow)s\" has an invalid %(attr)s."
+msgstr ""
+
+#, python-format
+msgid "Trigger for flow \"%(flow)s\" can't be imported because the flow isn't in this file or workspace."
 msgstr ""
 
 msgid "This workspace has reached its limit of triggers."
@@ -3693,10 +3736,6 @@ msgid "Only includes messages from this channel."
 msgstr ""
 
 msgid "Keyword"
-msgstr ""
-
-#, python-format
-msgid "%(keyword)s is not a valid keyword"
 msgstr ""
 
 msgid "Catch All"
@@ -4649,6 +4688,27 @@ msgstr ""
 msgid "To get started, you'll need your number along with an API key and your account's base URL, both of which are on the API keys page of the Infobip web interface."
 msgstr ""
 
+msgid "Add a security setting"
+msgstr ""
+
+msgid "Webhooks for this channel must be signed, so it can check that they come from Infobip. Under Subscriptions management in the Infobip web interface, add a security setting with <code>HMAC</code> authentication, the <code>SHA-256</code> algorithm and this secret."
+msgstr ""
+
+msgid "Receive messages"
+msgstr ""
+
+msgid "Add a notification profile with this URL and the security setting above. Then add a subscription for your number that sends inbound messages on the <code>SMS</code> and <code>MMS</code> channels to that profile."
+msgstr ""
+
+msgid "Under Subscriptions management in the Infobip web interface, add a notification profile with this URL. Then add a subscription for your number that sends inbound messages on the <code>SMS</code> and <code>MMS</code> channels to that profile."
+msgstr ""
+
+msgid "Sign delivery reports"
+msgstr ""
+
+msgid "Each message sent asks Infobip to report its delivery to the same URL, but Infobip only signs those reports if a notification profile with exactly that URL exists on its own. Add a second notification profile with the URL and security setting above, and don't add it to any subscription."
+msgstr ""
+
 msgid "To get started, you'll need an Instagram professional account that's connected to a Facebook Page you manage, with access to its messages allowed."
 msgstr ""
 
@@ -4784,20 +4844,7 @@ msgstr ""
 msgid "To get started, you'll need your number and Commio account ID, along with your Commio username and an API token, which you can create under API, Tokens in the Commio customer portal."
 msgstr ""
 
-msgid "To get started, you'll need your WhatsApp number along with its access token and namespace, and an API token created in Turn.io:"
-msgstr ""
-
-msgid "In Turn.io, open Settings &gt; API &amp; Webhooks."
-msgstr ""
-
-msgid "Click Create a Token."
-msgstr ""
-
-msgid "Give the token a name and an expiration date, then copy it into the form below."
-msgstr ""
-
-#, python-format
-msgid "See Turn.io's %(link)sauthentication documentation%(endlink)s for more about API tokens."
+msgid "To get started, you'll need your WhatsApp number along with its username, password, access token and namespace, all of which are under Settings &gt; API &amp; Webhooks in Turn."
 msgstr ""
 
 msgid "To get started, pick a number that's already on your Twilio account, or search for a new one to buy. Buying a number charges your Twilio account."
@@ -5277,7 +5324,7 @@ msgstr ""
 msgid "No shortcuts"
 msgstr ""
 
-msgid "Canned responses that agents can use to quickly reply to tickets."
+msgid "Canned responses that users can use to quickly reply to tickets."
 msgstr ""
 
 msgid "Servicing"
@@ -5654,6 +5701,10 @@ msgstr ""
 msgid "You'll no longer get notification emails for the %(org)s workspace. You'll still see notifications when you log in."
 msgstr ""
 
+#, python-format
+msgid "To turn them back on, go to <a href=\"%(url)s\">your notification settings</a>."
+msgstr ""
+
 msgid "Unsubscribe from notification emails"
 msgstr ""
 
@@ -5751,7 +5802,7 @@ msgid "Cancel Invitation"
 msgstr ""
 
 #, python-format
-msgid "These are pending invitations to join your workspace. Invitations expire after %(days)s days."
+msgid "These are invitations to join your workspace. Pending invitations expire after %(days)s days, and are removed from this list %(retain)s days after being accepted, revoked or expiring."
 msgstr ""
 
 msgid "Sent On"
@@ -5906,6 +5957,9 @@ msgstr ""
 msgid "In progress..."
 msgstr ""
 
+msgid "This file couldn't be imported."
+msgstr ""
+
 msgid "An error happened, please try again."
 msgstr ""
 
@@ -5926,6 +5980,24 @@ msgid "2FA"
 msgstr ""
 
 msgid "No users"
+msgstr ""
+
+msgid "Email Notifications"
+msgstr ""
+
+msgid "Notification emails aren't sent until your email address is verified."
+msgstr ""
+
+msgid "Verify Email"
+msgstr ""
+
+msgid "Choose which workspaces you get notification emails for. You'll still see all notifications when you log in, but emails about problems that put a workspace at risk, such as suspension, are always sent."
+msgstr ""
+
+msgid "The change couldn't be saved. Please try again."
+msgstr ""
+
+msgid "You aren't a member of any workspaces."
 msgstr ""
 
 #, python-format
@@ -6178,7 +6250,7 @@ msgid "You are about to delete the shortcut <b>%(object)s</b>. There is no way t
 msgstr ""
 
 #, python-format
-msgid "Sorry, the <b>%(object)s</b> team can't be deleted while it still has agents. Move the agents to another team first and then try again."
+msgid "Sorry, the <b>%(object)s</b> team can't be deleted while it still has operators. Move the operators to another team first and then try again."
 msgstr ""
 
 #, python-format
@@ -6192,7 +6264,7 @@ msgstr ""
 msgid "Ticket search is not currently supported for teams that are restricted to specific topics."
 msgstr ""
 
-msgid "Agent users can be organized into teams to restrict which ticket topics they can access."
+msgid "Operator users can be organized into teams to restrict which ticket topics they can access."
 msgstr ""
 
 msgid "No teams"
@@ -6231,7 +6303,7 @@ msgstr ""
 msgid "No tickets"
 msgstr ""
 
-msgid "All agents"
+msgid "All users"
 msgstr ""
 
 msgid "Oldest"
@@ -6249,7 +6321,7 @@ msgstr ""
 msgid "No tickets yet"
 msgstr ""
 
-msgid "When a conversation needs more than a flow can handle, use the Open Ticket action to hand it over to an agent. Tickets show up here, ready to be picked up and answered."
+msgid "When a conversation needs more than a flow can handle, use the Open Ticket action to hand it over to a person. Tickets show up here, ready to be picked up and answered."
 msgstr ""
 
 #, python-format

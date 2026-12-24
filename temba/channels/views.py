@@ -35,7 +35,15 @@ from temba.orgs.views.base import BaseDependencyDeleteModal, BaseListComponentVi
 from temba.orgs.views.mixins import OrgObjPermsMixin, OrgPermsMixin
 from temba.utils import audit, countries
 from temba.utils.fields import SelectWidget
-from temba.utils.views.mixins import ComponentFormMixin, ContextMenuMixin, ModalFormMixin, ScopedUpdateMixin, SpaMixin
+from temba.utils.views.mixins import (
+    ComponentFormMixin,
+    ContextMenuMixin,
+    ModalFormMixin,
+    ScopedUpdateMixin,
+    SpaMixin,
+    UUIDObjectMixin,
+    uuid_param,
+)
 
 from .models import Channel, ChannelHealth, ChannelLog
 
@@ -93,6 +101,7 @@ def get_claimable_types(org, user) -> list[dict]:
                 "slug": ch_type.slug,
                 "name": str(ch_type.name),
                 "category": ch_type.picker_category,
+                "search_terms": list(ch_type.search_terms),
                 "claim_url": reverse(f"channels.types.{ch_type.slug}.claim"),
                 "in_region": bool(in_region),
                 "recommended": bool(ch_type.is_recommended_to(org, user)),
@@ -817,7 +826,7 @@ class ChannelCRUDL(SmartCRUDL):
                 "failed": failed,
                 "rate": self.format_rate(failed / sent),
                 "tone": "bad" if failed / sent >= self.FAILURES_BAD_RATE else "",
-                "series": [round(f / s * 100, 1) if s else 0 for s, f in zip(daily["sent"], daily["failed"])],
+                "series": Channel.get_failure_rates(daily["sent"], daily["failed"]),
             }
 
         @staticmethod
@@ -1075,7 +1084,9 @@ class ChannelCRUDL(SmartCRUDL):
             context["syncs"] = self.object.get_sync_history()
             return context
 
-    class FacebookWhitelist(ComponentFormMixin, ModalFormMixin, OrgObjPermsMixin, SmartModelActionView):
+    class FacebookWhitelist(
+        UUIDObjectMixin, ComponentFormMixin, ModalFormMixin, OrgObjPermsMixin, SmartModelActionView
+    ):
         class DomainForm(forms.Form):
             whitelisted_domain = forms.URLField(
                 required=True,
@@ -1083,7 +1094,6 @@ class ChannelCRUDL(SmartCRUDL):
                 help_text=_("Allows Messenger extensions on this domain, e.g. https://example.com."),
             )
 
-        slug_url_kwarg = "uuid"
         success_url = "uuid@channels.channel_read"
         form_class = DomainForm
 
@@ -1299,7 +1309,7 @@ class ChannelCRUDL(SmartCRUDL):
 
         @classmethod
         def derive_url_pattern(cls, path, action):
-            return r"^%s/logs/(?P<uuid>[0-9a-f-]{36})/$" % path
+            return rf"^{path}/logs/{uuid_param()}/$"
 
         def get_sheet_item(self) -> str | None:
             # a log to show beside the list, which has to be one of this channel's
@@ -1317,7 +1327,7 @@ class ChannelCRUDL(SmartCRUDL):
     class LogsRead(LogsSheetMixin, BaseReadView):
         @classmethod
         def derive_url_pattern(cls, path, action):
-            return r"^%s/logs/(?P<uuid>[0-9a-f-]{36})/(?P<reftype>log|msg|call)/(?P<refid>[0-9a-f-]{36})/$" % path
+            return rf"^{path}/logs/{uuid_param()}/(?P<reftype>log|msg|call)/{uuid_param('refid')}/$"
 
         def get_sheet_item(self) -> str | None:
             self.owner  # a message or call that can't be found is a 404 rather than a redirect to one

@@ -584,7 +584,7 @@ class BroadcastsEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
     pagination_class = CreatedOnCursorPagination
 
     def filter_queryset(self, queryset):
-        queryset = queryset.filter(schedule=None, is_active=True)
+        queryset = queryset.filter(schedule=None, deleted_on=None)
 
         # filter by UUID (optional)
         if uuid := self.get_uuid_param("uuid"):
@@ -2445,7 +2445,8 @@ class MessagesEndpoint(ListAPIMixin, WriteAPIMixin, BaseEndpoint):
             queryset = queryset.filter(id=msg_id)
 
         # filter by broadcast (optional, deprecated)
-        if broadcast_id := params.get("broadcast"):
+        if params.get("broadcast"):
+            broadcast_id = self.get_int_param("broadcast")
             record_deprecated(org, "messages#filter:broadcast")
             queryset = queryset.filter(broadcast_id=broadcast_id)
 
@@ -3413,7 +3414,7 @@ class UsersEndpoint(ListAPIMixin, BaseEndpoint):
      * **email** - the email address of the user (string).
      * **first_name** - the first name of the user (string).
      * **last_name** - the last name of the user (string).
-     * **role** - the role of the user (string).
+     * **role** - the role of the user: `administrator`, `editor` or `operator` (string), filterable as `role`.
      * **team** - team user belongs to (object).
      * **created_on** - when this user was created (datetime).
 
@@ -3432,7 +3433,7 @@ class UsersEndpoint(ListAPIMixin, BaseEndpoint):
                 "email": "bob@flow.com",
                 "first_name": "Bob",
                 "last_name": "McFlow",
-                "role": "agent",
+                "role": "operator",
                 "team": {"uuid": "f5901b62-ba76-4003-9c62-72fdacc1b7b7", "name": "All Topics"},
                 "created_on": "2013-03-02T17:28:12.123456Z"
             },
@@ -3450,7 +3451,12 @@ class UsersEndpoint(ListAPIMixin, BaseEndpoint):
         roles = self.request.query_params.getlist("role")
         if roles:
             role_by_name = {name: role for role, name in UserReadSerializer.ROLES.items()}
-            roles = [role_by_name.get(r) for r in roles if r in role_by_name]
+            if invalid := [r for r in roles if r not in role_by_name]:
+                raise InvalidQueryError(
+                    "role must be one of %s, not %s" % (", ".join(role_by_name), ", ".join(invalid))
+                )
+
+            roles = [role_by_name[r] for r in roles]
         else:
             roles = None
 
@@ -3487,7 +3493,11 @@ class UsersEndpoint(ListAPIMixin, BaseEndpoint):
             "slug": "user-list",
             "params": [
                 {"name": "email", "required": False, "help": "Only return users with this email"},
-                {"name": "role", "required": False, "help": "Only return users with this role"},
+                {
+                    "name": "role",
+                    "required": False,
+                    "help": "Only return users with this role: administrator, editor or operator",
+                },
             ],
         }
 

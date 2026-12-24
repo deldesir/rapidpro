@@ -46,7 +46,7 @@ $$ LANGUAGE plpgsql;
 ----------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION temba_broadcast_countscope(_broadcast msgs_broadcast) RETURNS TEXT STABLE AS $$
 BEGIN
-  IF _broadcast.schedule_id IS NOT NULL AND _broadcast.is_active = TRUE THEN
+  IF _broadcast.schedule_id IS NOT NULL AND _broadcast.deleted_on IS NULL THEN
     RETURN 'msgs:folder:E';
   END IF;
 
@@ -169,7 +169,7 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION temba_flowsession_status_change() RETURNS TRIGGER AS $$
 BEGIN
   -- restrict changes
-  IF OLD.status != 'W' AND NEW.status = 'W' THEN RAISE EXCEPTION 'Cannot restart an exited flow session'; END IF;
+  IF OLD.status NOT IN ('S', 'W') AND NEW.status IN ('S', 'W') THEN RAISE EXCEPTION 'Cannot restart an exited flow session'; END IF;
 
   RETURN NULL;
 END;

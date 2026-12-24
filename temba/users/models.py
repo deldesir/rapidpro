@@ -52,6 +52,15 @@ class UserManager(AuthUserManager):
         user.save()
         return user
 
+    def create_agent_user(self, name: str):
+        """
+        Creates the user for an AI agent. It has no real email address or usable password, so it can't log in.
+        """
+        user = self.model(email=f"agent-{uuid4()}", first_name=name, is_agent=True)
+        user.set_unusable_password()
+        user.save()
+        return user
+
 
 class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
     SYSTEM = {"email": "system", "first_name": "System"}
@@ -75,6 +84,7 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
 
     date_joined = models.DateTimeField(default=timezone.now)
     is_system = models.BooleanField(default=False)
+    is_agent = models.BooleanField(default=False)  # the user of an AI agent (see temba.ai.models.Agent)
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
 
@@ -254,7 +264,7 @@ class User(LegacyIDMixin, UUIDMixin, AbstractBaseUser, PermissionsMixin):
 
         # redirects are followed here rather than by requests, which would read each redirect's body in full
         with untrusted_session() as session:
-            for _ in range(self.AVATAR_MAX_REDIRECTS + 1):
+            for _hop in range(self.AVATAR_MAX_REDIRECTS + 1):
                 with session.get(
                     url, timeout=self.AVATAR_FETCH_TIMEOUT, stream=True, allow_redirects=False
                 ) as response:
